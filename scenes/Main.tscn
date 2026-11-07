@@ -13,10 +13,8 @@ MapView = NodePath("../MapView")
 AntView = NodePath("../AntView")
 Hud = NodePath("../Hud")
 Camera = NodePath("../Camera2D")
+MapPath = "res://maps/arena_large.txt"
 Seed = 300
-RedController = 2
-BlueController = 1
-FixedDefenders = 1
 
 [node name="MapView" type="Node2D" parent="." unique_id=625746548]
 script = ExtResource("2_mapview")

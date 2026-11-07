@@ -47,7 +47,7 @@ public class GuardRule : IStrategyRule
 
         // Current defenders keep the job; then gatherers, so interceptors aren't pulled off raids.
         var guards = plan.FreeAnts
-            .OrderBy(a => a.NextOrder?.Role switch { Role.Defend => 0, Role.Gather => 1, _ => 2 })
+            .OrderBy(a => a.Order?.Role switch { Role.Defend => 0, Role.Gather => 1, _ => 2 })
             .ThenBy(a => a.Carrying)
             .ThenBy(a => a.Dead ? 0f : world.CostHome(a))
             .ThenBy(a => a.Id)
@@ -56,7 +56,7 @@ public class GuardRule : IStrategyRule
 
         foreach (AntInfo ant in guards)
         {
-            RoleOrder order = ant.NextOrder is { Role: Role.Defend } current ? current : RoleOrder.Defend();
+            RoleOrder order = ant.Order is { Role: Role.Defend } current ? current : RoleOrder.Defend();
             plan.Assign(ant.Id, order, reason);
         }
     }

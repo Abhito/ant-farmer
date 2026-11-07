@@ -3,11 +3,15 @@ using Godot;
 
 namespace AntFarmer.Sim;
 
-/// <summary>One ant: position, path, and what it carries. Its behavior decides what it does.</summary>
+/// <summary>One ant: type, health, position, path, and what it carries. Its behavior decides what it does.</summary>
 public class Ant
 {
     public int Id { get; }
     public Team Team { get; }
+    public AntType Type { get; }
+
+    public float Hp { get; set; }
+    public float MaxHp { get; }
 
     public bool CarryingFood { get; set; }
     public FoodPile TargetFood { get; set; }
@@ -15,19 +19,15 @@ public class Ant
     // Where the carried food goes back to if the ant is killed.
     public FoodPile CarriedFrom { get; set; }
 
-    public RoleOrder Order { get; private set; } = RoleOrder.Gather();
-
-    // A role switch waiting until the ant reaches its nest.
-    public RoleOrder? PendingOrder { get; set; }
-    public string PendingReason { get; set; }
+    public RoleOrder Order { get; private set; }
 
     public Ant ChaseTarget { get; set; }
 
-    public int RespawnTicksLeft { get; set; }
     public int BiteCooldownLeft { get; set; }
     public int Kills { get; set; }
 
-    public bool IsDead => RespawnTicksLeft > 0;
+    // Dead ants stay dead.
+    public bool IsDead => Hp <= 0f;
 
     // The last cell the ant fully reached.
     public Vector2I Cell { get; private set; }
@@ -50,20 +50,22 @@ public class Ant
 
     private bool IsMidStep => _pathIndex < _path.Count && _stepProgress > 0f;
 
-    public Ant(int id, Team team, Vector2I cell)
+    public Ant(int id, Team team, AntType type, float hp, Vector2I cell)
     {
         Id = id;
         Team = team;
+        Type = type;
+        Hp = hp;
+        MaxHp = hp;
+        Order = AntTypes.DefaultOrder(type);
         Cell = cell;
         PreviousPosition = cell;
         PreviousCell = cell;
     }
 
-    /// <summary>Applies an order now and clears any waiting one. Returns true if the order changed.</summary>
+    /// <summary>Applies an order now. Returns true if the order changed.</summary>
     public bool SetOrder(RoleOrder order)
     {
-        PendingOrder = null;
-        PendingReason = null;
         if (order == Order)
             return false;
 
@@ -99,28 +101,15 @@ public class Ant
         _pathIndex = 0;
     }
 
-    /// <summary>Removes the ant for a while. It keeps its order; the caller handles carried food.</summary>
-    public void Kill(int respawnTicks)
+    /// <summary>The ant dies where it stands. The caller handles carried food.</summary>
+    public void Kill()
     {
-        RespawnTicksLeft = System.Math.Max(1, respawnTicks);
+        Hp = 0f;
         CarryingFood = false;
         CarriedFrom = null;
         TargetFood = null;
         ChaseTarget = null;
         Stop();
-    }
-
-    public void Respawn(Vector2I cell)
-    {
-        RespawnTicksLeft = 0;
-        BiteCooldownLeft = 0;
-        Cell = cell;
-        PreviousPosition = cell;
-        PreviousCell = cell;
-        Destination = null;
-        _path = new List<Vector2I>();
-        _pathIndex = 0;
-        _stepProgress = 0f;
     }
 
     // The ant stops at the end of its current step.

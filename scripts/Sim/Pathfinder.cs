@@ -66,6 +66,38 @@ public partial class Pathfinder
         return path.Count == 0 ? float.PositiveInfinity : PathCost(from, path);
     }
 
+    /// <summary>The cell with the cheapest route from here. The first cell if none can be reached.</summary>
+    public Vector2I NearestCell(Vector2I from, IReadOnlyList<Vector2I> cells)
+    {
+        Vector2I? best = null;
+        float bestCost = float.MaxValue;
+
+        foreach (Vector2I cell in cells)
+        {
+            float cost = TravelCost(from, cell);
+            if (IsCloser(from, cell, cost, best, bestCost))
+            {
+                bestCost = cost;
+                best = cell;
+            }
+        }
+
+        return best ?? cells[0];
+    }
+
+    // Near-equal path costs are broken by straight-line distance, so both sides choose alike.
+    public static bool IsCloser(Vector2I from, Vector2I candidate, float cost, Vector2I? best, float bestCost)
+    {
+        if (float.IsPositiveInfinity(cost))
+            return false;
+        if (best == null || cost < bestCost - Simulation.TieTolerance)
+            return true;
+        if (cost > bestCost + Simulation.TieTolerance)
+            return false;
+
+        return ((Vector2)from).DistanceSquaredTo(candidate) < ((Vector2)from).DistanceSquaredTo(best.Value);
+    }
+
     public float PathCost(Vector2I from, IReadOnlyList<Vector2I> path)
     {
         float cost = 0f;

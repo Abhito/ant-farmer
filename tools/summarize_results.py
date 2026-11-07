@@ -11,8 +11,8 @@ from collections import defaultdict
 from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parent.parent
-OPPONENTS = ["Baseline", "Fixed 1I", "Fixed 2I", "Fixed 1D+1I", "Fixed 1D"]
-ABLATION_OPPONENTS = ["Baseline", "Fixed 2I", "Fixed 1D+1I"]
+OPPONENTS = ["Baseline", "Rush", "Economy", "Turtle"]
+ABLATION_OPPONENTS = ["Baseline", "Rush", "Economy"]
 VARIANTS = ["Full", "Adaptation off", "No Raid", "No Guard"]
 
 

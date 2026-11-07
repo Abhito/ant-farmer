@@ -21,11 +21,15 @@ public partial class GameRunner : Node
 
     [Export] public bool RandomizeSeed { get; set; }
 
-    [Export] public float MatchSeconds { get; set; } = 180f;
+    [Export] public float MatchSeconds { get; set; } = 300f;
 
-    [Export] public int WinDeliveries { get; set; } = 30;
+    [Export] public int StartFood { get; set; } = 10;
 
-    [Export] public int AntsPerTeam { get; set; } = 5;
+    [Export] public int StartWorkers { get; set; } = 3;
+
+    [Export] public int StartSoldiers { get; set; } = 1;
+
+    [Export] public int StartBreakers { get; set; } = 0;
 
     [Export] public float AntSpeed { get; set; } = 5f;
 
@@ -35,11 +39,7 @@ public partial class GameRunner : Node
 
     [ExportGroup("AI")]
     [Export] public ControllerKind RedController { get; set; } = ControllerKind.Baseline;
-    [Export] public ControllerKind BlueController { get; set; } = ControllerKind.Baseline;
-
-    [Export] public int FixedDefenders { get; set; } = 0;
-
-    [Export] public int FixedInterceptors { get; set; } = 1;
+    [Export] public ControllerKind BlueController { get; set; } = ControllerKind.Rush;
 
     [Export] public bool LogRoleChanges { get; set; } = true;
 
@@ -73,19 +73,21 @@ public partial class GameRunner : Node
         {
             Seed = RandomizeSeed ? (int)(Time.GetTicksUsec() % int.MaxValue) : Seed,
             MatchSeconds = MatchSeconds,
-            WinDeliveries = WinDeliveries,
-            AntsPerTeam = AntsPerTeam,
+            StartFood = StartFood,
+            StartWorkers = StartWorkers,
+            StartSoldiers = StartSoldiers,
+            StartBreakers = StartBreakers,
             AntSpeed = AntSpeed,
         };
 
         Sim = new Simulation(Map, settings);
-        Sim.SetController(Team.Red, Controllers.Create(RedController, FixedDefenders, FixedInterceptors));
-        Sim.SetController(Team.Blue, Controllers.Create(BlueController, FixedDefenders, FixedInterceptors));
+        Sim.SetController(Team.Red, Controllers.Create(RedController));
+        Sim.SetController(Team.Blue, Controllers.Create(BlueController));
         Sim.MatchEnded += OnMatchEnded;
         if (LogRoleChanges)
         {
             Sim.RoleChanged += (sim, ant, reason) => LogRole(sim, ant, $"-> {ant.Order}", reason);
-            Sim.RoleQueued += (sim, ant, reason) => LogRole(sim, ant, $"heading home to switch to {ant.PendingOrder}", reason);
+            Sim.AntBuilt += (sim, ant) => LogRole(sim, ant, $"built ({sim.FoodBank[ant.Team]} food left)", null);
         }
         _tickTimer = 0;
         _lastFoodRemaining = Sim.FoodRemaining;
@@ -99,8 +101,8 @@ public partial class GameRunner : Node
         Hud.Paused = false;
 
         GD.Print($"Match started: seed {settings.Seed}, {settings.TicksPerSecond} ticks/s, " +
-                 $"{settings.MatchSeconds}s limit, first to {Sim.WinTarget} deliveries wins, " +
-                 $"{settings.AntsPerTeam} ant(s) per side, piles of {Sim.PileSize} regrowing after {Sim.RegrowSeconds:0.0}s (up to {Sim.RegrowSeconds * settings.NearNestRegrowFactor:0.0}s near a nest), defender area {Sim.DefendLeash:0.0} cells. " +
+                 $"{settings.MatchSeconds}s limit, nest HP {settings.NestHp}, " +
+                 $"{settings.StartFood} food + {settings.StartWorkers} workers + {settings.StartSoldiers} soldiers + {settings.StartBreakers} breakers per side, piles of {Sim.PileSize} regrowing after {Sim.RegrowSeconds:0.0}s (up to {Sim.RegrowSeconds * settings.NearNestRegrowFactor:0.0}s near a nest), defender area {Sim.DefendLeash:0.0} cells. " +
                  $"Red: {Sim.Controller(Team.Red).Name}, Blue: {Sim.Controller(Team.Blue).Name}.");
     }
 
@@ -118,7 +120,9 @@ public partial class GameRunner : Node
             Sim.Step();
 
             if (!Sim.IsOver && Sim.Tick % (Sim.Settings.TicksPerSecond * 10) == 0)
-                GD.Print($"  t={Sim.ElapsedSeconds:0}s  red {Sim.Deliveries[Team.Red]}  blue {Sim.Deliveries[Team.Blue]}  food left {Sim.FoodRemaining}");
+                GD.Print($"  t={Sim.ElapsedSeconds:0}s  nest HP red {Sim.NestHp[Team.Red]:0.#} blue {Sim.NestHp[Team.Blue]:0.#}  " +
+                         $"ants red {Sim.AliveCount(Team.Red)} blue {Sim.AliveCount(Team.Blue)}  " +
+                         $"food red {Sim.FoodBank[Team.Red]} blue {Sim.FoodBank[Team.Blue]}");
         }
 
         AntView.TickBlend = Sim.IsOver ? 1f : (float)(_tickTimer / tickLength);
@@ -150,14 +154,17 @@ public partial class GameRunner : Node
     private static void LogRole(Simulation sim, Ant ant, string what, string reason)
     {
         string why = reason == null ? "" : $"  ({reason})";
-        GD.Print($"  t={sim.ElapsedSeconds:0.0}s  {ant.Team} ant {ant.Id} {what}{why}");
+        GD.Print($"  t={sim.ElapsedSeconds:0.0}s  {ant.Team} {ant.Type.ToString().ToLower()} {ant.Id} {what}{why}");
     }
 
     private void OnMatchEnded(Simulation sim)
     {
         string result = sim.Winner is Team winner ? $"{winner} wins" : "Draw";
-        GD.Print($"Match over at t={sim.ElapsedSeconds:0.0}s: {result} " +
-                 $"(red {sim.Deliveries[Team.Red]}, blue {sim.Deliveries[Team.Blue]}; " +
+        string how = sim.EndReason == MatchEnd.NestDestroyed ? "nest destroyed" : "time up";
+        GD.Print($"Match over at t={sim.ElapsedSeconds:0.0}s: {result}, {how} " +
+                 $"(nest HP red {sim.NestHp[Team.Red]:0.#}, blue {sim.NestHp[Team.Blue]:0.#}; " +
+                 $"ants left red {sim.AliveCount(Team.Red)}, blue {sim.AliveCount(Team.Blue)}; " +
+                 $"food red {sim.Deliveries[Team.Red]}, blue {sim.Deliveries[Team.Blue]}; " +
                  $"kills red {sim.Kills[Team.Red]}, blue {sim.Kills[Team.Blue]}; " +
                  $"role changes red {sim.RoleChanges[Team.Red]}, blue {sim.RoleChanges[Team.Blue]}).");
     }

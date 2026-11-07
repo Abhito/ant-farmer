@@ -3,10 +3,10 @@ using Godot;
 
 namespace AntFarmer.View;
 
-/// <summary>Score, clock, and end-of-match banner.</summary>
+/// <summary>Nest health, ants, food, what each nest is building, the clock, and the end-of-match banner.</summary>
 public partial class Hud : CanvasLayer
 {
-    public const float BarHeight = 44f;
+    public const float BarHeight = 64f;
 
     public const float BottomMargin = 30f;
 
@@ -46,20 +46,34 @@ public partial class Hud : CanvasLayer
         if (_sim == null)
             return;
 
-        _redScore.Text = $"RED ({ControllerName(Team.Red)})  {_sim.Deliveries[Team.Red]}";
-        _blueScore.Text = $"{_sim.Deliveries[Team.Blue]}  ({ControllerName(Team.Blue)}) BLUE";
+        _redScore.Text = $"RED ({ControllerName(Team.Red)})  nest {NestHp(Team.Red)}\n" +
+                         $"{_sim.AliveCount(Team.Red)} ants  ·  {_sim.FoodBank[Team.Red]} food  ·  {Building(Team.Red)}";
+        _blueScore.Text = $"nest {NestHp(Team.Blue)}  ({ControllerName(Team.Blue)}) BLUE\n" +
+                          $"{Building(Team.Blue)}  ·  {_sim.FoodBank[Team.Blue]} food  ·  {_sim.AliveCount(Team.Blue)} ants";
 
         int seconds = Mathf.CeilToInt(_sim.RemainingSeconds);
         _clock.Text = $"{seconds / 60}:{seconds % 60:00}";
 
         string paused = Paused ? "PAUSED  ·  " : "";
-        _info.Text = $"{paused}first to {_sim.WinTarget}  ·  piles of {_sim.PileSize}, regrow {_sim.RegrowSeconds:0}-{_sim.RegrowSeconds * _sim.Settings.NearNestRegrowFactor:0}s  ·  guard area {_sim.DefendLeash:0.0}  ·  seed {_sim.Settings.Seed}";
+        _info.Text = $"{paused}destroy the enemy nest  ·  delivered red {_sim.Deliveries[Team.Red]}, blue {_sim.Deliveries[Team.Blue]}  ·  piles of {_sim.PileSize}, regrow {_sim.RegrowSeconds:0}-{_sim.RegrowSeconds * _sim.Settings.NearNestRegrowFactor:0}s  ·  guard area {_sim.DefendLeash:0.0}  ·  seed {_sim.Settings.Seed}";
 
         if (_sim.IsOver && !_banner.Visible)
             ShowBanner();
     }
 
     private string ControllerName(Team team) => _sim.Controller(team)?.Name ?? "no AI";
+
+    private string NestHp(Team team) => Mathf.CeilToInt(_sim.NestHp[team]).ToString();
+
+    private string Building(Team team)
+    {
+        var queue = _sim.BuildQueue(team);
+        if (queue.Count == 0)
+            return "idle";
+
+        string more = queue.Count > 1 ? $" (+{queue.Count - 1})" : "";
+        return $"building {queue[0].ToString().ToLower()} {_sim.BuildSecondsLeft(team):0.0}s{more}";
+    }
 
     private void ShowBanner()
     {
@@ -74,8 +88,10 @@ public partial class Hud : CanvasLayer
             _bannerTitle.AddThemeColorOverride("font_color", Colors.White);
         }
 
-        _bannerDetail.Text = $"Red {_sim.Deliveries[Team.Red]}  –  {_sim.Deliveries[Team.Blue]} Blue\n" +
-                             $"after {_sim.ElapsedSeconds:0.0} s\n\nR to restart";
+        string how = _sim.EndReason == MatchEnd.NestDestroyed ? "nest destroyed" : "time up";
+        _bannerDetail.Text = $"{how} after {_sim.ElapsedSeconds:0.0} s\n" +
+                             $"nest HP: red {NestHp(Team.Red)}  –  {NestHp(Team.Blue)} blue\n" +
+                             $"ants left: red {_sim.AliveCount(Team.Red)}  –  {_sim.AliveCount(Team.Blue)} blue\n\nR to restart";
         _banner.Visible = true;
     }
 
@@ -95,9 +111,9 @@ public partial class Hud : CanvasLayer
         row.OffsetRight = -16;
         background.AddChild(row);
 
-        _redScore = MakeLabel(26, MapView.TeamColor(Team.Red), HorizontalAlignment.Left);
-        _clock = MakeLabel(26, Colors.White, HorizontalAlignment.Center);
-        _blueScore = MakeLabel(26, MapView.TeamColor(Team.Blue), HorizontalAlignment.Right);
+        _redScore = MakeLabel(20, MapView.TeamColor(Team.Red), HorizontalAlignment.Left);
+        _clock = MakeLabel(28, Colors.White, HorizontalAlignment.Center);
+        _blueScore = MakeLabel(20, MapView.TeamColor(Team.Blue), HorizontalAlignment.Right);
         foreach (Label label in new[] { _redScore, _clock, _blueScore })
         {
             label.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;

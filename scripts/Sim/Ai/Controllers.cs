@@ -5,17 +5,30 @@ namespace AntFarmer.Sim.Ai;
 public enum ControllerKind
 {
     Baseline,
-    FixedMix,
+    Rush,
+    Economy,
+    Turtle,
     Strategist,
 }
 
 public static class Controllers
 {
-    // The counts are only used by FixedMix.
-    public static ITeamController Create(ControllerKind kind, int defenders = 0, int interceptors = 1) => kind switch
+    public static ITeamController Create(ControllerKind kind) => kind switch
     {
-        ControllerKind.FixedMix => new FixedMixController(defenders, interceptors),
+        ControllerKind.Rush => ScriptedController.Rush(),
+        ControllerKind.Economy => ScriptedController.Economy(),
+        ControllerKind.Turtle => ScriptedController.Turtle(),
         ControllerKind.Strategist => new StrategistController(),
-        _ => new BaselineController(),
+        _ => ScriptedController.Baseline(),
+    };
+
+    public static ITeamController Create(string name) => name switch
+    {
+        "Rush" => ScriptedController.Rush(),
+        "Economy" => ScriptedController.Economy(),
+        "Turtle" => ScriptedController.Turtle(),
+        "Strategist" => new StrategistController(),
+        "Baseline" => ScriptedController.Baseline(),
+        _ => throw new System.ArgumentException($"Unknown controller {name}"),
     };
 }

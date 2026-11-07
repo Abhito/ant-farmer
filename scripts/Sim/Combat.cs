@@ -3,7 +3,7 @@ using Godot;
 
 namespace AntFarmer.Sim;
 
-/// <summary>Helpers for ants that attack (Defend and Intercept).</summary>
+/// <summary>Helpers for ants that chase and bite other ants.</summary>
 public static class Combat
 {
     public static void ChaseAndBite(Ant ant, Ant target, Simulation sim)
@@ -14,7 +14,7 @@ public static class Combat
 
     // The closest enemy this attacker is allowed to bite.
     public static Ant NearestTarget(Simulation sim, Ant attacker, Vector2 point, float maxDistance = float.PositiveInfinity)
-        => NearestEnemy(sim, attacker.Team, point, maxDistance, other => Simulation.CanAttack(attacker, other));
+        => NearestEnemy(sim, attacker.Team, point, maxDistance, other => sim.CanAttack(attacker, other));
 
     public static Ant NearestEnemy(Simulation sim, Team team, Vector2 point, float maxDistance = float.PositiveInfinity, Func<Ant, bool> filter = null)
     {

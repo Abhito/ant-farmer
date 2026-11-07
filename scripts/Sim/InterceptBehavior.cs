@@ -1,6 +1,6 @@
 namespace AntFarmer.Sim;
 
-/// <summary>Hunt enemy carriers anywhere. With none around, shadow the nearest enemy gatherer.</summary>
+/// <summary>Hunt enemy ants anywhere: the ordered one, or the nearest.</summary>
 public static class InterceptBehavior
 {
     public static void Update(Ant ant, Simulation sim)
@@ -14,11 +14,10 @@ public static class InterceptBehavior
                 target = ordered;
         }
 
-        // Stick with the current carrier rather than switching whenever another gets closer.
-        target ??= ant.ChaseTarget is { WasCarrying: true, IsDead: false } current
+        // Stick with the current target rather than switching whenever another gets closer.
+        target ??= ant.ChaseTarget is { IsDead: false } current
             ? current
-            : Combat.NearestTarget(sim, ant, ant.PreviousPosition)
-              ?? Combat.NearestEnemy(sim, ant.Team, ant.PreviousPosition, filter: e => e.Order.Role == Role.Gather);
+            : Combat.NearestTarget(sim, ant, ant.PreviousPosition);
 
         ant.ChaseTarget = target;
 

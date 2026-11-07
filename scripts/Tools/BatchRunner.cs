@@ -21,8 +21,8 @@ public partial class BatchRunner : Node
     // One match to play. Index is its position in the fixed list, so any match can be re-run on its own.
     private record Job(int Index, string Run, string Variant, string Opponent, int Seed, Team StrategistSide);
 
-    private static readonly string[] Opponents = { "Baseline", "Fixed 1I", "Fixed 2I", "Fixed 1D+1I", "Fixed 1D" };
-    private static readonly string[] AblationOpponents = { "Baseline", "Fixed 2I", "Fixed 1D+1I" };
+    private static readonly string[] Opponents = { "Baseline", "Rush", "Economy", "Turtle" };
+    private static readonly string[] AblationOpponents = { "Baseline", "Rush", "Economy" };
     private static readonly string[] AblationVariants = { "Adaptation off", "No Raid", "No Guard" };
 
     public override void _Ready()
@@ -52,7 +52,7 @@ public partial class BatchRunner : Node
         GetTree().Quit();
     }
 
-    // 700 main + 270 ablation + 30 sanity = 1,000 matches. Seeds 1001+ were never used for tuning.
+    // 560 main + 270 ablation + 30 sanity = 860 matches. Seeds 1001+ were never used for tuning.
     private static List<Job> AllJobs()
     {
         var jobs = new List<Job>();
@@ -106,7 +106,7 @@ public partial class BatchRunner : Node
             sim.Step();
 
         string winner = sim.Winner == null ? "draw" : sim.Winner == me ? "strategist" : "opponent";
-        string endReason = sim.Deliveries.Values.Any(d => d >= sim.WinTarget) ? "target" : "time";
+        string endReason = sim.EndReason == MatchEnd.NestDestroyed ? "nest" : "time";
         var c = CultureInfo.InvariantCulture;
 
         return string.Join(",",
@@ -129,14 +129,5 @@ public partial class BatchRunner : Node
         _ => new StrategistController(),
     };
 
-    private static ITeamController MakeOpponent(string name) => name switch
-    {
-        "Baseline" => new BaselineController(),
-        "Fixed 1I" => new FixedMixController(0, 1),
-        "Fixed 2I" => new FixedMixController(0, 2),
-        "Fixed 1D+1I" => new FixedMixController(1, 1),
-        "Fixed 1D" => new FixedMixController(1, 0),
-        "Strategist" => new StrategistController(),
-        _ => throw new ArgumentException($"Unknown opponent {name}"),
-    };
+    private static ITeamController MakeOpponent(string name) => Controllers.Create(name);
 }

@@ -51,7 +51,7 @@ public class RaidRule : IStrategyRule
 
         // Current interceptors keep the job; otherwise pick whoever can get home soonest.
         var raiders = plan.FreeAnts
-            .OrderBy(a => a.NextOrder?.Role == Role.Intercept ? 0 : 1)
+            .OrderBy(a => a.Order?.Role == Role.Intercept ? 0 : 1)
             .ThenBy(a => a.Carrying)
             .ThenBy(a => a.Dead ? 0f : world.CostHome(a))
             .ThenBy(a => a.Id)
@@ -60,7 +60,7 @@ public class RaidRule : IStrategyRule
 
         foreach (AntInfo ant in raiders)
         {
-            RoleOrder order = ant.NextOrder is { Role: Role.Intercept } current ? current : RoleOrder.Intercept();
+            RoleOrder order = ant.Order is { Role: Role.Intercept } current ? current : RoleOrder.Intercept();
             plan.Assign(ant.Id, order, reason);
         }
     }

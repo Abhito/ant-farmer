@@ -6,6 +6,12 @@ using Godot;
 
 namespace AntFarmer.Sim;
 
+public enum MatchEnd
+{
+    NestDestroyed,
+    TimeUp,
+}
+
 /// <summary>
 /// The full game state for one match, advanced one fixed tick at a time. It never reads frame time,
 /// so a match plays out the same whether drawn, sped up, or run headless.
@@ -16,7 +22,7 @@ public class Simulation
     public MatchSettings Settings { get; }
     public Pathfinder Pathfinder { get; }
 
-    // Mirrored routes can differ in the last decimal places, so costs this close count as a tie.
+    // Routes for the two sides can differ in the last decimal places, so costs this close count as a tie.
     public const float TieTolerance = 0.001f;
 
     public int Tick { get; private set; }
@@ -29,16 +35,29 @@ public class Simulation
     public IReadOnlyList<Ant> Ants => _ants;
     private readonly List<Ant> _ants = new();
 
+    public IReadOnlyDictionary<Team, float> NestHp => _nestHp;
+    private readonly Dictionary<Team, float> _nestHp = new();
+
+    // All food brought home this match. Breaks ties when time runs out.
     public IReadOnlyDictionary<Team, int> Deliveries => _deliveries;
     private readonly Dictionary<Team, int> _deliveries = new() { [Team.Red] = 0, [Team.Blue] = 0 };
+
+    // Food a team has to spend on new ants.
+    public IReadOnlyDictionary<Team, int> FoodBank => _foodBank;
+    private readonly Dictionary<Team, int> _foodBank = new();
+
+    // Ants already paid for, built one at a time from the front.
+    private readonly Dictionary<Team, List<AntType>> _buildQueue = new() { [Team.Red] = new(), [Team.Blue] = new() };
+    private readonly Dictionary<Team, int> _buildTicksLeft = new() { [Team.Red] = 0, [Team.Blue] = 0 };
+
+    // Used to rotate new ants through the nest cells.
+    private readonly Dictionary<Team, int> _built = new() { [Team.Red] = 0, [Team.Blue] = 0 };
 
     public IReadOnlyDictionary<Team, int> Kills => _kills;
     private readonly Dictionary<Team, int> _kills = new() { [Team.Red] = 0, [Team.Blue] = 0 };
 
-    // Used to rotate respawns through the nest cells.
-    private readonly Dictionary<Team, int> _respawns = new() { [Team.Red] = 0, [Team.Blue] = 0 };
-
     private readonly List<(Ant Biter, Ant Target)> _pendingBites = new();
+    private readonly List<Ant> _pendingNestHits = new();
 
     public IReadOnlyDictionary<Team, int> RoleChanges => _roleChanges;
     private readonly Dictionary<Team, int> _roleChanges = new() { [Team.Red] = 0, [Team.Blue] = 0 };
@@ -48,10 +67,7 @@ public class Simulation
     // Fires when an ant's order actually changes, with the AI's reason.
     public event Action<Simulation, Ant, string> RoleChanged;
 
-    // Fires when an ant is given a new role away from its nest and starts walking home.
-    public event Action<Simulation, Ant, string> RoleQueued;
-
-    public int WinTarget => Settings.WinDeliveries;
+    public event Action<Simulation, Ant> AntBuilt;
 
     // Rolled from the seed. Piles near a nest regrow slower than RegrowSeconds.
     public int PileSize { get; }
@@ -65,6 +81,7 @@ public class Simulation
 
     // Null for a draw or while the match is running.
     public Team? Winner { get; private set; }
+    public MatchEnd? EndReason { get; private set; }
 
     public event Action<Simulation> MatchEnded;
 
@@ -85,8 +102,18 @@ public class Simulation
             .ToList();
         SetRegrowTimes();
 
+        foreach (Team team in Enum.GetValues<Team>())
+        {
+            _nestHp[team] = settings.NestHp;
+            _foodBank[team] = settings.StartFood;
+        }
+
         SpawnAnts();
     }
+
+    public static Team Opponent(Team team) => team == Team.Red ? Team.Blue : Team.Red;
+
+    public AntStats Stats(Ant ant) => Settings.Stats(ant.Type);
 
     // Scales each pile's regrow time from the base (farthest from any nest) up to NearNestRegrowFactor (closest).
     private void SetRegrowTimes()
@@ -109,6 +136,19 @@ public class Simulation
 
     public FoodPile FoodById(int id) => _food.FirstOrDefault(f => f.Id == id);
 
+    public int AliveCount(Team team) => _ants.Count(a => a.Team == team && !a.IsDead);
+
+    public IReadOnlyList<AntType> BuildQueue(Team team) => _buildQueue[team];
+
+    public float BuildSecondsLeft(Team team) =>
+        _buildQueue[team].Count == 0 ? 0f : _buildTicksLeft[team] / (float)Settings.TicksPerSecond;
+
+    // Living ants plus ants waiting to be built. Can't go over PopulationCap.
+    public int Population(Team team) => AliveCount(team) + _buildQueue[team].Count;
+
+    // What the living ants cost. Breaks ties when time runs out.
+    public int ArmyValue(Team team) => _ants.Where(a => a.Team == team && !a.IsDead).Sum(a => Stats(a).Cost);
+
     private int Ticks(float seconds) => Mathf.RoundToInt(seconds * Settings.TicksPerSecond);
 
     // seconds, plus or minus up to jitter.
@@ -116,12 +156,19 @@ public class Simulation
 
     private void SpawnAnts()
     {
+        var army = new List<AntType>();
+        army.AddRange(Enumerable.Repeat(AntType.Worker, Settings.StartWorkers));
+        army.AddRange(Enumerable.Repeat(AntType.Soldier, Settings.StartSoldiers));
+        army.AddRange(Enumerable.Repeat(AntType.Breaker, Settings.StartBreakers));
+
         foreach (Team team in Enum.GetValues<Team>())
         {
             List<Vector2I> nest = Map.Nests[team];
-            List<Vector2I> cells = Enumerable.Range(0, Settings.AntsPerTeam).Select(i => nest[i % nest.Count]).ToList();
-            foreach (Vector2I cell in cells.OrderBy(_ => _rng.Next()).ToList())
-                _ants.Add(new Ant(_ants.Count, team, cell));
+            List<Vector2I> cells = Enumerable.Range(0, army.Count).Select(i => nest[i % nest.Count])
+                .OrderBy(_ => _rng.Next()).ToList();
+
+            for (int i = 0; i < army.Count; i++)
+                _ants.Add(new Ant(_ants.Count, team, army[i], Settings.Stats(army[i]).Hp, cells[i]));
         }
     }
 
@@ -140,11 +187,8 @@ public class Simulation
                 pile.Amount = Math.Max(pile.Amount, pile.StartAmount);
         }
 
-        foreach (Ant ant in _ants)
-        {
-            if (ant.IsDead && --ant.RespawnTicksLeft == 0)
-                ant.Respawn(NextSpawnCell(ant.Team));
-        }
+        foreach (Team team in Enum.GetValues<Team>())
+            ProgressBuild(team);
 
         // Ants sense each other from these start-of-tick values, so update order doesn't matter.
         foreach (Ant ant in _ants)
@@ -169,39 +213,17 @@ public class Simulation
             if (ant.BiteCooldownLeft > 0)
                 ant.BiteCooldownLeft--;
 
-            float speed = distancePerTick * Settings.SpeedFactor(ant.Order.Role)
-                          * (ant.CarryingFood ? Settings.CarrySpeedFactor : 1f);
+            float speed = distancePerTick * Stats(ant).Speed * (ant.CarryingFood ? Settings.CarrySpeedFactor : 1f);
             ant.Advance(speed, Pathfinder);
-
-            if (ant.PendingOrder != null && IsAtNest(ant))
-                ApplyPendingOrder(ant);
-
-            if (ant.PendingOrder != null)
-                GatherBehavior.ReturnHome(ant, this);
-            else
-                RunBehavior(ant);
+            RunBehavior(ant);
         }
 
-        ResolveBites();
+        ResolveAttacks();
         CheckForEnd();
-    }
-
-    // Same center-out order as the starting spawn, so mirrored sides respawn on mirrored cells.
-    private Vector2I NextSpawnCell(Team team)
-    {
-        List<Vector2I> nest = Map.Nests[team];
-        return nest[_respawns[team]++ % nest.Count];
     }
 
     private void RunBehavior(Ant ant)
     {
-        // Safety net: attackers should never be holding food.
-        if (ant.CarryingFood && ant.Order.Role != Role.Gather)
-        {
-            GatherBehavior.CarryHome(ant, this);
-            return;
-        }
-
         switch (ant.Order.Role)
         {
             case Role.Gather:
@@ -212,6 +234,12 @@ public class Simulation
                 break;
             case Role.Intercept:
                 InterceptBehavior.Update(ant, this);
+                break;
+            case Role.AttackNest:
+                AttackNestBehavior.Update(ant, this);
+                break;
+            case Role.Rally:
+                RallyBehavior.Update(ant, this);
                 break;
         }
     }
@@ -237,30 +265,63 @@ public class Simulation
             if (!_controllers.TryGetValue(team, out ITeamController controller))
                 continue;
 
-            foreach (AntCommand command in controller.Decide(snapshots[team]))
-                AssignRole(team, command.AntId, command.Order, command.Reason);
+            TeamOrders orders = controller.Decide(snapshots[team]);
+            foreach (AntCommand command in orders.Commands)
+                GiveOrder(team, command.AntId, command.Order, command.Reason);
+            foreach (BuildRequest build in orders.Builds)
+                RequestBuild(team, build.Type);
         }
     }
 
-    /// <summary>
-    /// Gives an ant a new order. Roles only change at the nest: a new role for an ant away from home
-    /// is queued while it walks back. Same-role orders, and orders for dead ants, apply now.
-    /// </summary>
-    public bool AssignRole(Team team, int antId, RoleOrder order, string reason = null)
+    /// <summary>Pays for an ant and adds it to the build queue. False if the team can't pay or is at the cap.</summary>
+    public bool RequestBuild(Team team, AntType type)
     {
-        Ant ant = AntById(antId);
-        if (ant == null || ant.Team != team)
+        int cost = Settings.Stats(type).Cost;
+        if (IsOver || _foodBank[team] < cost || Population(team) >= Settings.PopulationCap)
             return false;
 
-        if (order.Role == ant.Order.Role || ant.IsDead || IsAtNest(ant))
+        _foodBank[team] -= cost;
+        _buildQueue[team].Add(type);
+        if (_buildQueue[team].Count == 1)
+            _buildTicksLeft[team] = BuildTicks(type);
+
+        return true;
+    }
+
+    private int BuildTicks(AntType type) => Math.Max(1, Ticks(Settings.Stats(type).BuildSeconds));
+
+    private void ProgressBuild(Team team)
+    {
+        List<AntType> queue = _buildQueue[team];
+        if (queue.Count == 0 || --_buildTicksLeft[team] > 0)
+            return;
+
+        AntType type = queue[0];
+        queue.RemoveAt(0);
+        if (queue.Count > 0)
+            _buildTicksLeft[team] = BuildTicks(queue[0]);
+
+        // Nest cells are sorted center-out, so both sides place new ants alike.
+        List<Vector2I> nest = Map.Nests[team];
+        var ant = new Ant(_ants.Count, team, type, Settings.Stats(type).Hp, nest[_built[team]++ % nest.Count]);
+        _ants.Add(ant);
+        AntBuilt?.Invoke(this, ant);
+    }
+
+    /// <summary>
+    /// Gives an ant a new order, which applies at once. Orders the ant's type doesn't follow,
+    /// and orders for dead or enemy ants, are ignored.
+    /// </summary>
+    public bool GiveOrder(Team team, int antId, RoleOrder order, string reason = null)
+    {
+        Ant ant = AntById(antId);
+        if (ant == null || ant.Team != team || ant.IsDead || !AntTypes.Accepts(ant.Type, order.Role))
+            return false;
+
+        if (ant.SetOrder(order))
         {
-            ApplyOrder(ant, order, reason);
-        }
-        else if (ant.PendingOrder != order)
-        {
-            ant.PendingOrder = order;
-            ant.PendingReason = reason;
-            RoleQueued?.Invoke(this, ant, reason);
+            _roleChanges[ant.Team]++;
+            RoleChanged?.Invoke(this, ant, reason);
         }
 
         return true;
@@ -270,43 +331,13 @@ public class Simulation
 
     public float DistanceFromNest(Team team, Vector2 point) => Map.Nests[team].Min(cell => point.DistanceTo(cell));
 
-    private void ApplyPendingOrder(Ant ant)
-    {
-        if (ant.PendingOrder is not RoleOrder order)
-            return;
+    public bool CanAttack(Ant biter, Ant target) =>
+        biter.Team != target.Team && !target.IsDead && Stats(biter).AntDamage > 0f;
 
-        ApplyOrder(ant, order, ant.PendingReason);
-    }
-
-    private void ApplyOrder(Ant ant, RoleOrder order, string reason)
-    {
-        // Hand in any food before becoming an attacker.
-        if (order.Role != Role.Gather && ant.CarryingFood)
-            DeliverCarried(ant);
-
-        if (ant.SetOrder(order))
-        {
-            _roleChanges[ant.Team]++;
-            RoleChanged?.Invoke(this, ant, reason);
-        }
-    }
-
-    // Interceptors attack carriers. Defenders attack carriers and interceptors. Gatherers never attack.
-    public static bool CanAttack(Ant biter, Ant target) => biter.Order.Role switch
-    {
-        Role.Intercept => target.WasCarrying,
-        Role.Defend => target.WasCarrying || target.Order.Role == Role.Intercept,
-        _ => false,
-    };
-
-    /// <summary>Declares a bite if it's allowed. All bites resolve together at the end of the tick.</summary>
+    /// <summary>Declares a bite if it's allowed. All attacks resolve together at the end of the tick.</summary>
     public bool TryBite(Ant biter, Ant target)
     {
-        if (IsOver || target == null || biter.Team == target.Team)
-            return false;
-        if (biter.IsDead || target.IsDead || biter.BiteCooldownLeft > 0 || biter.CarryingFood || biter.WasCarrying)
-            return false;
-        if (!CanAttack(biter, target))
+        if (IsOver || target == null || biter.IsDead || biter.BiteCooldownLeft > 0 || !CanAttack(biter, target))
             return false;
         if (biter.PreviousPosition.DistanceTo(target.PreviousPosition) > Settings.BiteRange)
             return false;
@@ -315,28 +346,60 @@ public class Simulation
         return true;
     }
 
-    // Each bitten ant dies and its food goes back to its pile. A biter killed this tick still lands its bite.
-    private void ResolveBites()
+    /// <summary>Declares a hit on the enemy nest if the ant is close enough and can damage it.</summary>
+    public bool TryHitNest(Ant ant)
     {
+        if (IsOver || ant.IsDead || ant.BiteCooldownLeft > 0 || Stats(ant).NestDamage <= 0f)
+            return false;
+        if (DistanceFromNest(Opponent(ant.Team), ant.PreviousPosition) > Settings.BiteRange)
+            return false;
+
+        _pendingNestHits.Add(ant);
+        return true;
+    }
+
+    // All damage this tick lands at once, so an ant killed this tick still gets its own attack in.
+    private void ResolveAttacks()
+    {
+        var damage = new Dictionary<Ant, float>();
+        var firstBiter = new Dictionary<Ant, Ant>();
+
         foreach ((Ant biter, Ant target) in _pendingBites)
         {
-            if (target.IsDead)
+            biter.BiteCooldownLeft = Ticks(Jittered(Settings.BiteCooldownSeconds, Settings.BiteCooldownJitter));
+            damage[target] = damage.GetValueOrDefault(target) + Stats(biter).AntDamage;
+            firstBiter.TryAdd(target, biter);
+        }
+
+        foreach (Ant ant in _pendingNestHits)
+        {
+            ant.BiteCooldownLeft = Ticks(Jittered(Settings.BiteCooldownSeconds, Settings.BiteCooldownJitter));
+            Team enemy = Opponent(ant.Team);
+            _nestHp[enemy] = Mathf.Max(0f, _nestHp[enemy] - Stats(ant).NestDamage);
+            damage[ant] = damage.GetValueOrDefault(ant) + Settings.NestRecoil;
+        }
+
+        foreach ((Ant ant, float amount) in damage)
+        {
+            ant.Hp -= amount;
+            if (!ant.IsDead)
                 continue;
 
-            biter.BiteCooldownLeft = Ticks(Jittered(Settings.BiteCooldownSeconds, Settings.BiteCooldownJitter));
-            biter.Kills++;
-            _kills[biter.Team]++;
+            // Only deaths from bites count as kills, not ants worn down by hitting the nest.
+            if (firstBiter.TryGetValue(ant, out Ant killer))
+            {
+                killer.Kills++;
+                _kills[killer.Team]++;
+            }
 
-            if (target.CarryingFood && target.CarriedFrom != null)
-                target.CarriedFrom.Amount++;
+            if (ant.CarryingFood && ant.CarriedFrom != null)
+                ant.CarriedFrom.Amount++;
 
-            target.Kill(Ticks(Jittered(Settings.RespawnSeconds, Settings.RespawnJitter)));
-
-            // It respawns at the nest, so a waiting switch can happen now.
-            ApplyPendingOrder(target);
+            ant.Kill();
         }
 
         _pendingBites.Clear();
+        _pendingNestHits.Clear();
     }
 
     public bool TakeFood(FoodPile pile)
@@ -359,28 +422,43 @@ public class Simulation
         ant.CarryingFood = false;
         ant.CarriedFrom = null;
         ant.TargetFood = null;
-        if (!IsOver)
-            _deliveries[ant.Team]++;
+        if (IsOver)
+            return;
+
+        _deliveries[ant.Team]++;
+        _foodBank[ant.Team]++;
     }
 
     private void CheckForEnd()
     {
-        if (_deliveries.Values.Any(count => count >= WinTarget) || Tick >= Settings.MatchTicks)
-            End(LeadingTeam());
+        bool redDown = _nestHp[Team.Red] <= 0f;
+        bool blueDown = _nestHp[Team.Blue] <= 0f;
+
+        if (redDown || blueDown)
+            End(redDown && blueDown ? null : redDown ? Team.Blue : Team.Red, MatchEnd.NestDestroyed);
+        else if (Tick >= Settings.MatchTicks)
+            End(TiebreakWinner(), MatchEnd.TimeUp);
     }
 
-    private Team? LeadingTeam()
+    // More nest HP, then more army value alive, then more food delivered.
+    private Team? TiebreakWinner()
     {
-        int red = _deliveries[Team.Red];
-        int blue = _deliveries[Team.Blue];
-        if (red == blue) return null;
-        return red > blue ? Team.Red : Team.Blue;
+        int Compare(float red, float blue) => Mathf.Abs(red - blue) < TieTolerance ? 0 : red > blue ? 1 : -1;
+
+        int result = Compare(_nestHp[Team.Red], _nestHp[Team.Blue]);
+        if (result == 0)
+            result = Compare(ArmyValue(Team.Red), ArmyValue(Team.Blue));
+        if (result == 0)
+            result = Compare(_deliveries[Team.Red], _deliveries[Team.Blue]);
+
+        return result == 0 ? null : result > 0 ? Team.Red : Team.Blue;
     }
 
-    private void End(Team? winner)
+    private void End(Team? winner, MatchEnd reason)
     {
         IsOver = true;
         Winner = winner;
+        EndReason = reason;
         MatchEnded?.Invoke(this);
     }
 }

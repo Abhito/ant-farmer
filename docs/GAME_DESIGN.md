@@ -20,21 +20,21 @@ The map, pathfinding and ant movement stay the same.
 |---|---|
 | **Win** | Enemy nest HP reaches 0 |
 | **Time limit** | 300 s *(start)*. If time runs out, most nest HP left wins, then most army value alive, then most food delivered |
-| **Nest** | 100 HP *(start)*. Builds one ant at a time, 3 s each *(start)* |
+| **Nest** | 100 HP *(start)*. Builds one ant at a time; build time depends on the type (see [ANTS.md](ANTS.md)). Doesn't heal. An ant that hits the nest takes 1 damage back per hit |
 | **Food** | Gathered as now. Each delivery adds 1 to the food bank |
 | **Start** | 10 food, 3 workers and 1 soldier per side *(start)* |
 | **Cap** | 20 living ants per side *(start)* |
 | **Death** | Permanent. A carrier's food goes back to its pile |
-| **Combat** | Ants have HP and deal damage. 1 s between attacks, range 1.2 cells *(start)* |
+| **Combat** | Ants have HP and deal damage. 1 s between attacks, range 1.2 cells *(start)*. Soldiers can attack any enemy ant |
 
 ## Ant types
 
-An ant's type is set when it spawns and never changes.
+An ant's type is set when it spawns and never changes. The AI can change an ant's target anywhere, with no trip home, as long as the new order suits the ant's type (still to be tested).
 
 | Type | Cost | HP | Job | Strong against | Weak against |
 |---|---|---|---|---|---|
 | **Worker** | 3 | 2 | Gathers food, can't fight | nothing | everything |
-| **Soldier** | 5 | 4 | Fights ants (1 damage) | breakers, runners | groups |
+| **Soldier** | 5 | 4 | Fights ants (1 damage), can chip the nest (0.5 damage) | breakers, runners | groups |
 | **Breaker** | 8 | 5 | Damages the nest (3 damage), slow | the nest | soldiers |
 | **Runner** *(optional)* | 3 | 2 | Fast, hunts workers | workers | soldiers |
 
@@ -71,20 +71,20 @@ Attack timing is a big new decision. With no respawns, breakers that arrive one 
 public class TeamOrders
 {
     public List<AntCommand> Commands = new();   // orders for ants (as now)
-    public List<SpawnRequest> Spawns = new();   // ant types to build
+    public List<BuildRequest> Builds = new();   // ant types to build
 }
 ```
 
 ## Opponents
 
-These scripted opponents replace Baseline and Fixed Mix:
+These scripted opponents replace Baseline and Fixed Mix. They all share one script (`ScriptedController.cs`) with different settings. Each one builds workers up to its target, replacing any that die, then repeats its build pattern:
 
-| Opponent | Plan |
-|---|---|
-| **Baseline** | Repeats worker, worker, soldier, breaker. Attacks once it has 3 breakers |
-| **Rush** | Builds an army right away and attacks early |
-| **Economy** | Builds 8 workers first, then one big attack |
-| **Turtle** | Mostly soldiers at home. Attacks late |
+| Opponent | Workers | Then builds | Attacks when | Soldiers |
+|---|---|---|---|---|
+| **Baseline** | 6 | soldier, breaker, ... | 3 breakers are ready | Always guard |
+| **Rush** | 3 | breaker, soldier, ... | 2 breakers are ready | Hunt during attacks |
+| **Economy** | 10 | soldier, breaker, ... | 6 breakers are ready | Always guard |
+| **Turtle** | 6 | soldier, soldier, breaker, ... | After 200 s, with everything | Hunt once the attack starts |
 
 Each one punishes a different mistake, so a good Strategist has to adapt.
 
@@ -107,9 +107,9 @@ The map format doesn't change. Nests are now targets, though, so the distance be
 
 Each step leaves a working game.
 
-1. **Core rules:** food bank, nest HP, ant HP and damage, no respawns, new win check.
-2. **Ant types and orders.**
-3. **Building ants:** build queue, new AI interface.
+1. **Combat:** worker, soldier and breaker types, HP and damage, no respawns, nest HP and recoil, new win check. Each side starts with a fixed army. Food is counted but not spent yet.
+2. **Building ants:** food bank, build queue, new AI interface, rally.
+3. **More orders:** escort, retreat, and the optional runner.
 4. **Scripted opponents.**
 5. **Strategist:** build rules, updated guard and raid rules, attack timing.
 6. **Visuals:** shapes per type, HP bars, nest HP and food in the HUD.
@@ -117,11 +117,8 @@ Each step leaves a working game.
 
 ## Open decisions
 
-1. Does the nest heal, or fight back?
-2. How much food and how many ants does each side start with?
-3. Keep the Runner, or start with three types?
-4. Are the *(start)* stats and costs OK as a first pass?
-5. Can orders change anywhere, or only at the nest like now?
-6. Is the time-limit tiebreak order right?
-7. Should the enemy's food bank and build queue stay hidden?
-8. When do we build this, relative to the map generator?
+1. Keep the Runner, or stay with three types?
+2. Is the time-limit tiebreak order right?
+3. Should the enemy's food bank and build queue stay hidden?
+
+Decided: the nest doesn't heal, and attackers take 1 damage back per hit. Start with 10 food, 3 workers and 1 soldier. The *(start)* stats are the first pass. Soldiers and breakers can both hit the nest, and soldiers can attack any ant. Types are fixed, and targets can change anywhere. Each type has its own build time. Queued ants can't be cancelled. Full stats are in [ANTS.md](ANTS.md).

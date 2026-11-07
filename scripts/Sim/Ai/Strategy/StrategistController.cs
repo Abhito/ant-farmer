@@ -25,7 +25,7 @@ public class StrategistController : ITeamController
 
     public StrategistController(IReadOnlyList<IStrategyRule> rules) => Rules = rules;
 
-    // Earlier rules get first pick. CloseOutRule hurt in testing, so it's left out.
+    // Earlier rules get first pick.
     public static List<IStrategyRule> CreateDefaultRules() => new()
     {
         new GuardRule(),
@@ -33,7 +33,7 @@ public class StrategistController : ITeamController
         new SpreadGatherRule(),
     };
 
-    public IEnumerable<AntCommand> Decide(WorldSnapshot world)
+    public TeamOrders Decide(WorldSnapshot world)
     {
         Recent.Update(world);
 
@@ -46,13 +46,12 @@ public class StrategistController : ITeamController
                 break;
         }
 
-        var commands = new List<AntCommand>();
+        var orders = new TeamOrders();
         foreach (AntInfo ant in world.MyAnts)
         {
             (RoleOrder order, string reason) = plan.OrderFor(ant.Id) ?? (RoleOrder.Gather(), "no rule needed it, gather");
 
-            // Compare with NextOrder so a switch already in progress isn't cancelled.
-            if (order == ant.NextOrder)
+            if (order == ant.Order)
                 continue;
 
             bool holding = _lastChange.TryGetValue(ant.Id, out float changedAt)
@@ -61,9 +60,9 @@ public class StrategistController : ITeamController
                 continue;
 
             _lastChange[ant.Id] = world.ElapsedSeconds;
-            commands.Add(new AntCommand(ant.Id, order, reason));
+            orders.Commands.Add(new AntCommand(ant.Id, order, reason));
         }
 
-        return commands;
+        return orders;
     }
 }

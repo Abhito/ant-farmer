@@ -35,7 +35,7 @@ public class SpreadGatherRule : IStrategyRule
                     continue;
 
                 (float mine, float theirs) = NestCosts(world, pile);
-                float toPile = world.CostToStart(ant, Role.Gather, pile.Cell);
+                float toPile = world.PathCost(ant.Cell, pile.Cell);
                 float wait = System.Math.Max(0f, pile.RegrowSecondsLeft * world.Settings.AntSpeed - toPile);
                 float trip = toPile + wait + mine;
                 float score = trip + SafetyWeight * System.Math.Max(0f, theirs - mine);
