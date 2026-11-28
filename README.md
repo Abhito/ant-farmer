@@ -36,24 +36,29 @@ If Godot asks you to choose an editor version, pick **4.7 .NET**. Opening the pr
 1. Click **Run Project** (or press **F5**). The main scene is `scenes/Main.tscn`.
 2. Two AI colonies, red and blue, play against each other. Each colony gathers food, spends it on ants, and wins by destroying the enemy nest; after 10 minutes, the side with more nest HP left wins. By default red is the learning Commander and blue the scripted Baseline (change them on the **GameRunner** node). The rules, ant types and AI are described in [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md), [docs/ANTS.md](docs/ANTS.md) and [docs/AI.md](docs/AI.md). The same seed replays the same match.
 
-Controls:
+Controls (everything is on screen; keys are optional shortcuts):
 
-| Key | Action |
+| Mouse | Action |
 |---|---|
-| **R** | Restart the match |
-| **Space** | Pause / resume |
-| **Click** an ant | Show what it's doing and the scores behind its choice; **Esc** clears |
-| **F** | Fog of war view: off, red's view, blue's view |
-| **C** | Show or hide each commander's stance, reasons and learned weights |
-| **L** | Show or hide the legend of ant shapes |
-| **N** | Generate a new map (next seed) and restart |
-| **1-4** | Generate a map with the Open, Caves, Highlands or Contested preset |
+| **Scroll wheel** | Zoom in and out, toward the cursor |
+| **Drag** (any button) | Move around the map |
+| **Click a nest** | Open that colony: nest, food, what it's building, a list of all its ants grouped by type, and what its commander is doing and why |
+| **Click an ant** (on the map or in the list) | Show what it's doing, its stats, and how it scored each option. **Follow** keeps the camera on it; **‹** goes back to its colony |
+| **Toolbar** (bottom) | Pause, restart, speed (0.5× to 8×), fog of war view (off, red's, blue's), map choice and **New map**, **Fit view**, and the **Commanders** and **Legend** panels |
+
+| Key | Same as |
+|---|---|
+| **Space** / **R** | Pause / restart |
+| **F** | Cycle the fog of war view |
+| **C** / **L** | Commanders panel / legend |
+| **Esc** | Close the inspector |
+| **N** / **1-4** | New map / generate with the Open, Caves, Highlands or Contested preset |
 
 ## Play on generated maps
 
-The map generator (`tools/MapGenerator.Core`) is plain C# and is built into the game. On the **GameRunner** node, under **Map**, set **Map Source** to **Generated**, then pick a **Map Preset**, **Map Seed**, and whether to **Repair** the map. Or press **N** or **1-4** while the game runs.
+The map generator (`tools/MapGenerator.Core`) is plain C# and is built into the game. On the **GameRunner** node, under **Map**, set **Map Source** to **Generated**, then pick a **Map Preset**, **Map Seed**, and whether to **Repair** the map. Or pick a preset from the toolbar's map list (or press **1-4**), and press **New map** (**N**) for the next seed, while the game runs.
 
-Every generated map goes through the validity checker before the match starts. A map that fails is rejected, and the next seed is tried; the console says why. The bottom bar shows which map is playing, e.g. `map Caves 7`.
+Every generated map goes through the validity checker before the match starts. A map that fails is rejected, and the next seed is tried; the console says why. The toolbar shows which map is playing, e.g. `map Caves 7`.
 
 From the command line, add options after `--`:
 
@@ -92,8 +97,8 @@ Screenshots of generated maps in play, and two failed maps, are in `results/maps
 
 Select the **GameRunner** node in `scenes/Main.tscn` and edit its properties in the Inspector:
 
-- **Match**: seed, time limit, deliveries needed to win, ants per side, ant speed, and **Sim Speed** (game seconds per real second, e.g. 2 = double speed).
-- **AI**: which controller runs each side (**Baseline**, **Fixed Mix**, or **Strategist**), the role counts used by Fixed Mix, and **Log Role Changes**, which prints every role switch and its reason to the Output panel.
+- **Match**: seed (or **Randomize Seed**), time limit, starting food, starting ant counts by type, ant speed, and **Sim Speed** (game seconds per real second, e.g. 2 = double speed).
+- **AI**: which controller runs each side (**Commander**, **Baseline**, **Rush**, **Economy**, **Turtle**, **Raider**, or **Manual**), the manual stances, and **Log Role Changes**, which prints role switches, stance changes, and builds to the Output panel.
 
 ## Run headless (no window)
 
@@ -124,8 +129,8 @@ What the results show: [docs/EVALUATION.md](docs/EVALUATION.md). To redo the tab
 
 ## Attribution
 
-- **Engine (Godot 4.7.2, MIT license):** the engine itself, its C# bindings (`Godot.NET.Sdk`), and `AStarGrid2D`, which we use for grid pathfinding (`scripts/Sim/Pathfinder.cs` supplies only the step cost, including the climbing penalty). Rendering uses Godot's built-in 2D drawing calls.
-- **Our code:** everything in `scenes/`, `scripts/`, `maps/` and `tools/`: the simulation, ant behaviors, team AI interface, Baseline and Fixed Mix opponents, the Strategist, the evaluation runner and scripts, the map generator (Perlin noise, cellular automata, Poisson disk food placement, repair), the validity checker, map measurements and plots. The generator does not use Godot's `FastNoiseLite` or any generation library. Claude Code with Sonnet 5.5 was used to generate scripts for testing, boilerplate code, and to find documentation or generate guides. GitHub Copilot was used to assist with map generation. 
+- **Engine (Godot 4.7.2, MIT license):** the engine itself and its C# bindings (`Godot.NET.Sdk`). Rendering uses Godot's built-in 2D drawing calls.
+- **Our code:** everything in `scenes/`, `scripts/`, `maps/` and `tools/`: the simulation, plain C# grid pathfinder (A* and lazy backward Dijkstra cost maps), fog of war and colony blackboard, per-ant utility AI and behaviors, learning Commander (utility building + dynamic scripting stances), scripted opponents, interactive HUD/inspector/camera, evaluation runner and scripts, map generator (Perlin noise, cellular automata, Poisson disk food placement, repair), validity checker, map measurements and plots. The generator does not use Godot's `FastNoiseLite` or any generation library. Claude Code with Sonnet 5.5 was used to generate scripts for testing, boilerplate code, and to find documentation or generate guides. GitHub Copilot was used to assist with map generation. 
 - **Others:** the cave generator is adapted from RogueBasin's example code (see below). No other third-party code, assets or libraries.
-- **Design references:** Millington, *AI for Games*, 3rd ed. (CRC Press, 2019): multi-tier AI (§6.4.1), rule-based systems with first-applicable arbitration (§5.8, §5.8.5), hysteresis (§6.4.2); Perlin noise (§8.3.3), Poisson disk (§8.1.4), generate and test (§8.4.4).
+- **Design references:** Millington, *AI for Games*, 3rd ed. (CRC Press, 2019): coordinated movement (§3.7), Dijkstra and A* (§4.2–§4.3), utility AI (§5.7), blackboard architectures (§5.9), tactical locations (§6.1.1), multi-tier AI (§6.4.1), hysteresis (§6.4.2), sense management and region sensing (§11.4, §11.4.4); Perlin noise (§8.3.3), Poisson disk (§8.1.4), generate and test (§8.4.4). Graham, "An Introduction to Utility Theory" (*Game AI Pro*, 2013). Spronck et al., "Adaptive game AI with dynamic scripting" (*Machine Learning* 63, 2006).
 - **Map generation references:** the cave generator (`tools/MapGenerator.Core/CellularAutomata.cs`) is adapted from the C# example code in the RogueBasin article "Cellular Automata Method for Generating Random Cave-Like Levels" (https://www.roguebasin.com/index.php/Cellular_Automata_Method_for_Generating_Random_Cave-Like_Levels). Weighted food placement uses the sampling key from Efraimidis & Spirakis, "Weighted random sampling with a reservoir" (2006). The map analysis follows Smith & Whitehead, "Analyzing the expressive range of a level generator" (2010).

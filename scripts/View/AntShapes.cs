@@ -7,7 +7,8 @@ namespace AntFarmer.View;
 /// How each ant type looks. Shared by the map view and the legend, so both always match.
 /// Every ant is a body and a head in its team's color; the type adds a size and a mark:
 /// Worker small and plain, Generalist plain, Soldier a white ring, Autonomous a yellow diamond,
-/// Flyer wings and a shadow (it's in the air), Breaker big with an orange square.
+/// Flyer wings and a shadow (it's in the air), Breaker big with an orange square, Bomber small with a red
+/// starburst.
 /// </summary>
 public static class AntShapes
 {
@@ -18,13 +19,15 @@ public static class AntShapes
     private static readonly Color AutonomousDiamond = new(1f, 0.9f, 0.2f, 0.95f);
     private static readonly Color FlyerWings = new(0.8f, 0.92f, 1f, 0.9f);
     private static readonly Color Shadow = new(0f, 0f, 0f, 0.35f);
+    public static readonly Color BlastColor = new(1f, 0.35f, 0.1f, 0.95f);
 
     // Body radius for a type, as a share of a tile.
     public static float Size(AntType type) => type switch
     {
         AntType.Worker => 0.32f,
         AntType.Flyer => 0.36f,
-        AntType.Breaker => 0.52f,
+        AntType.Breaker => 0.62f,
+        AntType.Bomber => 0.34f,
         _ => 0.4f,
     };
 
@@ -57,6 +60,9 @@ public static class AntShapes
             case AntType.Flyer:
                 DrawWings(canvas, center, heading, body);
                 break;
+            case AntType.Bomber:
+                DrawStarburst(canvas, center, body + 2f * unit, body + 7f * unit, BlastColor, line);
+                break;
         }
 
         Vector2 headCenter = center + heading * (body + head * 0.6f);
@@ -77,6 +83,16 @@ public static class AntShapes
             center + new Vector2(0, radius), center + new Vector2(-radius, 0), center + new Vector2(0, -radius),
         };
         canvas.DrawPolyline(points, color, width);
+    }
+
+    // Eight short spikes around the body.
+    private static void DrawStarburst(CanvasItem canvas, Vector2 center, float inner, float outer, Color color, float width)
+    {
+        for (int i = 0; i < 8; i++)
+        {
+            Vector2 direction = Vector2.Right.Rotated(i * Mathf.Tau / 8f);
+            canvas.DrawLine(center + direction * inner, center + direction * outer, color, width);
+        }
     }
 
     // Two wings out to the sides of the body, swept back.

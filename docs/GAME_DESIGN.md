@@ -9,7 +9,7 @@ Numbers marked *(start)* are first guesses. We'll tune them once matches are run
 - Destroy the enemy nest to win.
 - Delivered food is money, and it buys new ants.
 - Dead ants stay dead.
-- Six ant types, each with its own job, cost and counters.
+- Seven ant types, each with its own job, cost and counters.
 - A **Commander** decides what to build and sets the colony's **stance**. Each **ant** has its own AI and decides what to do within that stance and its type.
 - **Fog of war:** a colony starts out knowing only the terrain and its own nest. It has to scout to find food piles, the enemy nest and the enemy army.
 
@@ -26,22 +26,23 @@ Numbers marked *(start)* are first guesses. We'll tune them once matches are run
 | **Comeback** | While a colony has fewer than 3 living ants, its nest makes a free Generalist every 20 s *(start)*, so a wiped-out colony can always recover |
 | **Death** | Permanent. A carrier's food goes back to its pile |
 | **Combat** | Melee range 1.2 cells, ranged 2.5–3 cells, 1 s between attacks. Hits land at once (no projectiles). **Only ranged attacks can hit flyers** |
-| **Sight** | Each ant sees 6 cells around it, flyers 9 *(start)*. See [Fog of war](#fog-of-war) |
+| **Sight** | Each ant sees 5 to 10 cells around it, depending on its type (Flyers farthest). See [Fog of war](#fog-of-war) |
 
 ## Ant types
 
-Cheapest to most expensive. Full stats are in [ANTS.md](ANTS.md).
+Full stats are in [ANTS.md](ANTS.md).
 
 | Type | Cost | Job | Strong against | Weak against |
 |---|---|---|---|---|
-| **Worker** | 3 | Fast gatherer, can't fight | (the economy) | Flyers, anything that fights |
-| **Generalist** | 4 | Gathers, guards or fights, depending on the stance. Average at everything | Workers | Soldiers |
+| **Worker** | 1 | Fast gatherer, can't fight | (the economy) | Flyers, anything that fights |
+| **Generalist** | 3 | Gathers, guards or fights, depending on the stance. Average at everything | Workers | Soldiers |
 | **Soldier** | 6 | Strong, **ranged**, attacks whatever is closest. Can't gather | Breakers, Flyers, Generalists | Being outnumbered |
-| **Autonomous** | 7 | A better, **ranged** Generalist that **ignores the stance** and makes its own choices. Can hit flyers | Workers, Generalists, Flyers | Soldiers |
+| **Autonomous** | 5 | A better, **ranged** Generalist that **ignores the stance** and makes its own choices. Can hit flyers | Workers, Generalists, Flyers | Soldiers |
 | **Flyer** | 8 | **Flies** over rocks and hills, **ranged**, raids workers. Only ranged attacks can hit it | Workers, Breakers | Soldiers, other Flyers |
 | **Breaker** | 10 | Big and slow. Goes for the nest and ignores everything else | The nest | Everything that fights |
+| **Bomber** | 4 | Fast and fragile. **Explodes** on its first bite, hitting every enemy ground ant within 2.5 cells, and dies. Only attacks where the blast is worth its cost | Escorted pushes, armies packed around a nest | Flyers, spread-out armies, ranged fire |
 
-The counters are the point. Flyers hit the economy, and only ranged ants (Soldiers, Autonomous ants, Flyers) can hit them back. Soldiers stop Breakers and Flyers but cost the most of the fighters. Generalists are a cheap crowd. Breakers win the game, but only if someone clears the way.
+The counters are the point. Flyers hit the economy, and only ranged ants (Soldiers, Autonomous ants, Flyers) can hit them back. Soldiers stop Breakers and Flyers but cost the most of the fighters. Generalists are a cheap crowd. Breakers win the game, but only if someone clears the way. Bombers punish clumping, so neither a packed defence nor a tight escort is safe.
 
 ## How the AI is split
 
@@ -55,16 +56,17 @@ Three layers (Millington §6.4.1, multi-tier AI). Every score and formula is rec
 
 ### Stances
 
-The Commander sets one stance for the whole colony. There are six:
+The Commander sets one stance for the whole colony. There are seven:
 
 | Stance | What the colony does |
 |---|---|
 | **Explore** | Generalists, Workers and Flyers scout unexplored areas. Every match starts here |
 | **Expand** | Focus on food. Fighters guard the workers and the piles |
 | **Defend** | Everyone who can fight stays near the nest |
-| **Amass** | Build up a strike group at the rally point. Don't attack yet |
+| **Amass** | Build up a strike group at the forward rally point. Don't attack yet |
 | **Raid** | Flyers and spare Soldiers go after enemy workers |
-| **Assault** | The strike group, with its Breakers, goes for the enemy nest |
+| **Assault** | The strike group, with its Breakers, goes for the enemy nest (fighters escort the Breakers) |
+| **Intercept** | Meet an enemy Breaker push in the field before it reaches our nest |
 
 - **Emergency (dual utility):** if enemy attackers at our nest outnumber our defenders, the stance is Defend, whatever else is going on.
 - **Otherwise the stance is learned (dynamic scripting).** Each stance has a weight. The Commander picks a stance with chances from those weights, and only from stances that make sense right now. For example, Assault needs at least one Breaker and an army worth at least the enemy ants we've seen near their nest. The stance is held for a round (20 s, or 45 s for an Assault). Then the Commander scores how it went (army value traded, nest damage, food delivered, discoveries) and adjusts that stance's weight. So against a Turtle that piles up soldiers, small attacks score badly and the Commander drifts toward Amass and Raid.
@@ -72,7 +74,7 @@ The Commander sets one stance for the whole colony. There are six:
 
 ### What to build
 
-The Commander scores each ant type and builds the best (utility, Millington §5.7; Graham, *Game AI Pro*, 2013). The inputs include missing workers, the enemy's army compared with ours, enemy flyers (we need Soldiers), enemy workers in the open (Flyers pay off), the strike group's size, and how low the enemy nest is. The stance adds a bonus: Expand favours Workers, Explore Generalists, Defend Soldiers, Raid Flyers, and Amass and Assault Breakers.
+The Commander scores each ant type and builds the best (utility, Millington §5.7; Graham, *Game AI Pro*, 2013). The inputs include missing workers, the enemy's army compared with ours, enemy flyers (we need Soldiers), enemy workers in the open (Flyers pay off), the strike group's size, and how low the enemy nest is. The stance adds a bonus: Expand and Explore favour Workers, Defend Soldiers, Raid Flyers, and Amass and Assault Breakers.
 
 ### The blackboard
 
@@ -84,7 +86,7 @@ A colony starts out knowing only the **terrain** (rocks and hills) and **its own
 
 | | |
 |---|---|
-| **Sight** | Each ant sees everything within 6 cells, flyers within 9 *(start)*. No line-of-sight check |
+| **Sight** | Each ant sees everything within its type's sight (5 to 10 cells). No line-of-sight check |
 | **Sharing** | Whatever any of our ants sees goes onto the blackboard at once |
 | **Explored cells** | Once seen, a cell stays explored |
 | **Food piles** | Known once seen. The amount we know is from the last time we saw it |
@@ -103,21 +105,24 @@ The debug view can draw what one colony knows: explored areas, known piles, and 
 
 Each ant scores the actions its type allows and takes the best. Its inputs are its own HP, enemies it can see, what's on the blackboard, distance, and the stance.
 
-| Action | Worker | Generalist | Soldier | Autonomous | Flyer | Breaker |
-|---|---|---|---|---|---|---|
-| Explore | ✓ | ✓ | | ✓ | ✓ | |
-| Gather | ✓ | ✓ | | ✓ | | |
-| Flee home | ✓ | ✓ | | ✓ | ✓ | |
-| Guard the nest | | ✓ | ✓ | ✓ | | |
-| Protect raided gatherers *(off by default)* | | ✓ | ✓ | ✓ | ✓ | |
-| Fight the closest enemy | | ✓ | ✓ | ✓ | ✓ | |
-| Join the strike group | | ✓ | ✓ | ✓ | | ✓ |
-| Raid enemy workers | | | ✓ | | ✓ | |
-| Attack the nest | | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Action | Worker | Generalist | Soldier | Autonomous | Flyer | Breaker | Bomber |
+|---|---|---|---|---|---|---|---|
+| Explore | ✓ | ✓ | | ✓ | ✓ | | |
+| Gather | ✓ | ✓ | | ✓ | | | |
+| Flee home | ✓ | ✓ | | ✓ | ✓ | | ✓ |
+| Guard the nest | | ✓ | ✓ | ✓ | | | ✓ |
+| Protect raided gatherers *(off by default)* | | ✓ | ✓ | ✓ | ✓ | | |
+| Fight the closest enemy | | ✓ | ✓ | ✓ | ✓ | | ✓ |
+| Join the strike group | | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Raid enemy workers | | | ✓ | | ✓ | | |
+| Attack the nest *(escorts Breakers)* | | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Stop enemy push | | ✓ | ✓ | ✓ | ✓ | | ✓ |
+| Keep watch | | ✓ | ✓ | ✓ | ✓ | | |
 
 - **Finish the current job:** an ant carrying food delivers it before switching. Ants keep a choice for at least 2 s.
 - **Autonomous:** same actions and scoring as a Generalist, but the stance isn't one of its inputs. It also refuses fights it would lose, unless it gets a kill.
 - **Breakers** only ever wait with the strike group or attack the nest.
+- **Bombers** only see prey worth their blast (at least their own cost in enemy ground ants), so they don't waste themselves on a lone Worker.
 - Every ant keeps a short "why" for its last choice, for the debug view and the video.
 
 Every score, stance multiplier and rule is in [AI.md](AI.md).
@@ -177,4 +182,4 @@ Each step leaves a working game. Earlier work: combat, building ants, a first ru
 1. Is the time-limit tiebreak order right?
 2. Should the enemy's food bank and build queue stay hidden?
 
-Decided: the nest doesn't heal, and attackers take 1 damage back per hit. Start with 10 food and 4 Generalists. Fog of war: terrain known from the start, sightings shared instantly, scripted opponents under the same fog. Types are fixed when built. An ant finishes its current job before switching. Cost order: Worker, Generalist, Soldier, Autonomous, Flyer, Breaker. Flyers can hit the nest, but their AI scores it highly only during an Assault.
+Decided: the nest doesn't heal, and attackers take 1 damage back per hit. Start with 10 food and 4 Generalists. Fog of war: terrain known from the start, sightings shared instantly, scripted opponents under the same fog. Types are fixed when built. An ant finishes its current job before switching. Cost order: Worker, Generalist, Bomber, Autonomous, Soldier, Flyer, Breaker. Flyers can hit the nest, but their AI scores it highly only during an Assault.

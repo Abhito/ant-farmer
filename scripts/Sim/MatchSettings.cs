@@ -43,6 +43,42 @@ public class MatchSettings
     // Our gatherers killed away from home within this long count as a raid on our economy.
     public float RaidMemorySeconds = 30f;
 
+    // The strike group gathers between the nests, this far outside the enemy's guard area (a Soldier's
+    // sight plus one), and never past halfway.
+    public float StagingGap = 8f;
+
+    // Enemy breakers seen outside their own guard area within this long count as a push toward us.
+    public float PushMemorySeconds = 10f;
+
+    // Home danger counts enemy fighters and breakers seen within HomeDangerSeconds, inside our guard area
+    // or up to HomeDangerGap cells outside it (on their way in).
+    public float HomeDangerSeconds = 10f;
+    public float HomeDangerGap = 8f;
+
+    // Ants within StopPushReach cells of an enemy push are keener to go and stop it: up to
+    // 1 + StopPushNearBoost times their usual score when right next to it, fading to no change at the reach.
+    public float StopPushReach = 15f;
+    public float StopPushNearBoost = 1.5f;
+
+    // Ants stopping a push gather StopPushMeetAhead cells in front of the enemy breakers (toward our nest)
+    // and wait there, only fighting what comes into range, until their group is worth StopPushReadyShare of
+    // the push, everyone on the job has arrived, or the breakers reach our guard area.
+    public float StopPushMeetAhead = 6f;
+    public float StopPushReadyShare = 1f;
+    public float StopPushGroupRadius = 4f;
+
+    // Ants waiting within this many cells of the rally point count as the strike group. A Breaker only sets
+    // off for the enemy nest from there, so it never goes alone straight from home.
+    public float StrikeGroupRadius = 4f;
+
+    // Escorts fight enemies within this distance of the breakers they escort.
+    public float EscortRadius = 6f;
+
+    // When choosing a target, a Breaker counts as this many cells closer than it is (it's the real threat),
+    // and for a flyer, an enemy that can shoot back counts as this many cells farther.
+    public float BreakerPriority = 4f;
+    public float ShootsBackPenalty = 4f;
+
     // Switches for comparing parts of the AI. They apply to both sides.
     // Odds count only our ants that can hit the enemies present (only ranged ones against flyers).
     public bool FlyerAwareOdds = true;
@@ -61,19 +97,28 @@ public class MatchSettings
     public int ComebackBelow = 3;
     public float ComebackSeconds = 20f;
 
-    // See docs/ANTS.md for what each type is for.
-    public AntStats Worker = new(Cost: 3, BuildSeconds: 2f, Hp: 2f, AntDamage: 0f, NestDamage: 0f,
-        Speed: 1.2f, Range: 1.2f, Sight: 6f, CanGather: true);
-    public AntStats Generalist = new(Cost: 4, BuildSeconds: 2.5f, Hp: 3f, AntDamage: 0.75f, NestDamage: 0.5f,
-        Speed: 1f, Range: 1.2f, Sight: 6f, CanGather: true);
-    public AntStats Soldier = new(Cost: 6, BuildSeconds: 3f, Hp: 5f, AntDamage: 1f, NestDamage: 0.5f,
-        Speed: 0.9f, Range: 3f, Sight: 6f);
-    public AntStats Autonomous = new(Cost: 7, BuildSeconds: 3f, Hp: 4f, AntDamage: 1f, NestDamage: 0.5f,
-        Speed: 1.05f, Range: 2.5f, Sight: 6f, CanGather: true);
-    public AntStats Flyer = new(Cost: 8, BuildSeconds: 4f, Hp: 3f, AntDamage: 0.75f, NestDamage: 1f,
-        Speed: 1.1f, Range: 2.5f, Sight: 9f, Flies: true);
-    public AntStats Breaker = new(Cost: 10, BuildSeconds: 5f, Hp: 7f, AntDamage: 0f, NestDamage: 3f,
-        Speed: 0.6f, Range: 1.2f, Sight: 6f);
+    // See docs/ANTS.md for what each type is for. Speed is a multiple of AntSpeed (5 cells/s), so a Worker
+    // at 1.4 moves 7 cells/s.
+    public AntStats Worker = new(Cost: 1, BuildSeconds: 1f, Hp: 2f, AntDamage: 0f, NestDamage: 0f,
+        Speed: 1.4f, Range: 1.2f, Sight: 5f, CanGather: true, CarrySpeed: 0.9f);
+    public AntStats Generalist = new(Cost: 3, BuildSeconds: 2f, Hp: 4f, AntDamage: 0.75f, NestDamage: 0.5f,
+        Speed: 1f, Range: 1.2f, Sight: 7f, CanGather: true, CarrySpeed: 0.7f);
+    public AntStats Soldier = new(Cost: 6, BuildSeconds: 2.5f, Hp: 6f, AntDamage: 1f, NestDamage: 1f,
+        Speed: 1f, Range: 3f, Sight: 7f);
+    public AntStats Autonomous = new(Cost: 5, BuildSeconds: 3f, Hp: 4f, AntDamage: 1f, NestDamage: 0.5f,
+        Speed: 1.05f, Range: 2.5f, Sight: 8f, CanGather: true, CarrySpeed: 0.7f);
+    public AntStats Flyer = new(Cost: 8, BuildSeconds: 3f, Hp: 3f, AntDamage: 0.75f, NestDamage: 0.5f,
+        Speed: 1.2f, Range: 2.5f, Sight: 10f, Flies: true);
+    public AntStats Breaker = new(Cost: 10, BuildSeconds: 5f, Hp: 10f, AntDamage: 0f, NestDamage: 3f,
+        Speed: 0.6f, Range: 1.2f, Sight: 5f);
+    public AntStats Bomber = new(Cost: 4, BuildSeconds: 2f, Hp: 3f, AntDamage: 3f, NestDamage: 2f,
+        Speed: 1.25f, Range: 1.2f, Sight: 6f, Explodes: true);
+
+    // A Bomber's blast hits every enemy ground ant within this many cells of its target. When choosing a
+    // target, a Bomber counts it as BlastPriority cells closer per food of enemies the blast would catch, and
+    // it only attacks where that's at least its own cost.
+    public float BlastRadius = 2.5f;
+    public float BlastPriority = 0.5f;
 
     public AntStats Stats(AntType type) => type switch
     {
@@ -82,6 +127,7 @@ public class MatchSettings
         AntType.Autonomous => Autonomous,
         AntType.Flyer => Flyer,
         AntType.Breaker => Breaker,
+        AntType.Bomber => Bomber,
         _ => Worker,
     };
 
@@ -93,8 +139,6 @@ public class MatchSettings
 
     // Extra step cost per height level climbed. 1 means one level up takes twice as long.
     public float ClimbCost = 1f;
-
-    public float CarrySpeedFactor = 0.7f;
 
     // The reach of a melee attack. Each type's own reach is its Range.
     public float MeleeRange = 1.2f;

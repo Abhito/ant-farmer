@@ -28,6 +28,10 @@ public class CommanderController : ITeamController
     public float AssaultSeconds { get; init; } = 45f;
     public float MinStanceSeconds { get; init; } = 10f;
 
+    // When an enemy push shows up mid-round, the round ends once it has lasted this long (sooner than
+    // MinStanceSeconds) and the commander draws a stance again, with Intercept now allowed.
+    public float PushRepickSeconds { get; init; } = 5f;
+
     // Assault only when our army is worth at least this share of the enemy ants seen near their nest.
     public float AssaultRatio { get; init; } = 1f;
 
@@ -37,6 +41,9 @@ public class CommanderController : ITeamController
 
     // A round cut short by an emergency is only scored if it lasted this long.
     public float MinScoredSeconds { get; init; } = 5f;
+
+    // Rolling window (seconds) used to estimate the colony's recent food income rate.
+    public float IncomeWindowSeconds { get; init; } = 60f;
 
     // Divides the round's gain (in food) before the logistic curve turns it into a 0-1 fitness.
     public float FitnessScale { get; init; } = 15f;
@@ -50,21 +57,28 @@ public class CommanderController : ITeamController
         public int Number;
         public Stance Stance;
         public float Start;
+        public float UsualRate;
         public string Reason;
         public int KillValue, LossValue, Deliveries, PilesKnown;
         public float EnemyNestHp, MyNestHp;
         public bool EnemyNestKnown;
         public bool Rescout;
+        public bool PushSeen;
+
+        // An Assault round's Breakers have set off for the enemy nest.
+        public bool OurPushStarted;
     }
 
     private Running _round;
     private bool _emergency;
     private int _rounds;
     private Random _rng;
+    private readonly Queue<(float Time, int Deliveries)> _deliveryHistory = new();
 
     public TeamOrders Decide(WorldSnapshot world)
     {
         _rng ??= new Random(world.Settings.Seed * 7919 + (int)world.Team * 104729 + 1);
+        RecordDeliveries(world);
         var orders = new TeamOrders();
 
         float enemyAtTheirNest = world.Board.EnemyAtTheirNestRecent;
@@ -108,6 +122,11 @@ public class CommanderController : ITeamController
             else
                 Begin(world, PickStance(world, enemyAtTheirNest, out string why), why);
         }
+        else if (PushInterrupts(world))
+        {
+            Finish(world, judged: true, note: "cut short by an enemy push");
+            Begin(world, PickStance(world, enemyAtTheirNest, out string why), "new enemy push: " + why);
+        }
         else if (RoundOver(world))
         {
             Finish(world, judged: true, note: null);
@@ -118,14 +137,32 @@ public class CommanderController : ITeamController
         orders.StanceReason = _round.Reason;
     }
 
+    // An enemy push showed up during this round (it wasn't known when the round began) and the round has
+    // lasted PushRepickSeconds: draw again so Intercept gets its chance. Our own Assault carries on, since
+    // its breakers keep walking whatever we do; an Intercept round is already meeting it.
+    private bool PushInterrupts(WorldSnapshot world) =>
+        world.Board.PushBreakers > 0 && !_round.PushSeen
+        && _round.Stance is not (Stance.Intercept or Stance.Assault)
+        && world.ElapsedSeconds - _round.Start >= PushRepickSeconds;
+
     private bool RoundOver(WorldSnapshot world)
     {
+        if (_round.Stance == Stance.Assault && world.Board.OurPushBreakers > 0)
+            _round.OurPushStarted = true;
+
+        // Our push is over (its Breakers are all dead): pick again rather than send new Breakers after it
+        // one at a time.
+        if (_round.Stance == Stance.Assault && _round.OurPushStarted && world.Board.OurPushBreakers == 0)
+            return true;
+
         float length = world.ElapsedSeconds - _round.Start;
         if (length < MinStanceSeconds)
             return false;
 
         return _round.Stance switch
         {
+            // The push is over (stopped, or out of sight).
+            Stance.Intercept when world.Board.PushBreakers == 0 => true,
             // Found what matters.
             Stance.Explore when !ExploreAllowed(world) => true,
             // The breakers are spent.
@@ -152,6 +189,9 @@ public class CommanderController : ITeamController
         if (world.EnemyNestKnown && !board.RescoutNeeded && board.MyBreakers > 0
             && board.MyArmyValue >= AssaultRatio * enemyAtTheirNest)
             allowed.Add(Stance.Assault);
+        // Enemy breakers are out of their base.
+        if (board.PushBreakers > 0)
+            allowed.Add(Stance.Intercept);
         return allowed.OrderBy(s => s).ToList();
     }
 
@@ -162,24 +202,48 @@ public class CommanderController : ITeamController
         || world.Board.RescoutNeeded;
 
     /// <summary>
-    /// How the situation scales a stance's chance on top of its learned weight. With the enemy stronger
-    /// than us (danger level d from 0 to 1), Defend becomes more likely and Expand and Raid less likely.
+    /// How the situation scales a stance's chance on top of its learned weight. Defend becomes more likely
+    /// with enemies near our base (home danger h from 0 to 1); enemies at their own base or still out in
+    /// the field don't count. Intercept starts at 3x, so it's the likely pick when a push shows up, and grows
+    /// further the closer the push is to our nest (closeness c from 0 to 1). Assault gets a boost when Breakers
+    /// are already staged at the rally point, so Amass naturally flows into an attack. With the enemy army
+    /// stronger than ours (danger level d from 0 to 1), Expand and Raid become less likely.
     /// </summary>
-    public static float SituationFactor(Stance stance, float dangerLevel) => stance switch
+    public static float SituationFactor(Stance stance, Blackboard board) => stance switch
     {
-        Stance.Defend => 1f + 2f * dangerLevel,
-        Stance.Expand or Stance.Raid => 1f / (1f + 2f * dangerLevel),
+        Stance.Defend => 1f + 2f * board.HomeDanger,
+        Stance.Expand or Stance.Raid => 1f / (1f + 2f * board.DangerLevel),
+        Stance.Assault => board.StrikeGroupBreakers >= 2 ? 2.5f : board.StrikeGroupBreakers >= 1 ? 1.5f : 1f,
+        Stance.Intercept => 3f + 3f * board.PushCloseness,
         _ => 1f,
     };
 
     private Stance PickStance(WorldSnapshot world, float enemyAtTheirNest, out string why)
     {
         List<Stance> allowed = AllowedStances(world, enemyAtTheirNest);
-        float danger = world.Board.DangerLevel;
-        Stance pick = Weights.Pick(allowed, _rng, s => SituationFactor(s, danger));
-        float total = allowed.Sum(s => Weights[s] * SituationFactor(s, danger));
-        why = $"danger {world.Board.Danger:0.0}, picked from {string.Join(", ", allowed.Select(s => $"{s} {Weights[s] * SituationFactor(s, danger) / total * 100:0}%"))}";
+        Blackboard board = world.Board;
+        Stance pick = Weights.Pick(allowed, _rng, s => SituationFactor(s, board));
+        float total = allowed.Sum(s => Weights[s] * SituationFactor(s, board));
+        string push = board.PushBreakers > 0 ? $", enemy push of {board.PushBreakers} breakers {board.PushCloseness * 100:0}% of the way to us" : "";
+        why = $"danger {board.Danger:0.0}, home danger {board.HomeDanger:0.00}{push}, picked from {string.Join(", ", allowed.Select(s => $"{s} {Weights[s] * SituationFactor(s, board) / total * 100:0}%"))}";
         return pick;
+    }
+
+    private void RecordDeliveries(WorldSnapshot world)
+    {
+        _deliveryHistory.Enqueue((world.ElapsedSeconds, world.MyDeliveries));
+        while (_deliveryHistory.Count > 1 && world.ElapsedSeconds - _deliveryHistory.Peek().Time > IncomeWindowSeconds)
+            _deliveryHistory.Dequeue();
+    }
+
+    private float RecentDeliveryRate(WorldSnapshot world)
+    {
+        if (_deliveryHistory.Count < 2)
+            return world.ElapsedSeconds > 1f ? world.MyDeliveries / world.ElapsedSeconds : 0f;
+
+        (float oldestTime, int oldestDeliveries) = _deliveryHistory.Peek();
+        float span = world.ElapsedSeconds - oldestTime;
+        return span > 1f ? (world.MyDeliveries - oldestDeliveries) / span : 0f;
     }
 
     private void Begin(WorldSnapshot world, Stance stance, string reason)
@@ -190,6 +254,7 @@ public class CommanderController : ITeamController
             Number = _rounds,
             Stance = stance,
             Start = world.ElapsedSeconds,
+            UsualRate = RecentDeliveryRate(world),
             Reason = $"round {_rounds}: {reason}",
             KillValue = world.MyKillValue,
             LossValue = world.MyLossValue,
@@ -199,15 +264,17 @@ public class CommanderController : ITeamController
             MyNestHp = world.MyNestHp,
             EnemyNestKnown = world.EnemyNestKnown,
             Rescout = world.Board.RescoutNeeded,
+            PushSeen = world.Board.PushBreakers > 0,
         };
     }
 
     /// <summary>
     /// Scores the round and updates the weights. The gain is measured in food:
     /// enemy value killed - our value lost + 2 x (nest damage dealt - nest damage taken)
-    /// + 0.5 x (food delivered - what our usual income rate would have brought in)
+    /// + 0.5 x (food delivered - what our recent income rate would have brought in)
     /// and, for Explore rounds only, + 4 per pile found + 15 for finding the enemy nest.
     /// A logistic curve turns it into a fitness from 0 to 1, with 0.5 for no gain.
+    /// Round 1 (the forced opening scout) is never judged, so Explore doesn't start inflated.
     /// </summary>
     private void Finish(WorldSnapshot world, bool judged, string note)
     {
@@ -215,7 +282,7 @@ public class CommanderController : ITeamController
         _round = null;
 
         float length = world.ElapsedSeconds - e.Start;
-        float usualIncome = e.Start > 0f ? e.Deliveries / e.Start * length : 0f;
+        float usualIncome = e.UsualRate * length;
         float gain = (world.MyKillValue - e.KillValue) - (world.MyLossValue - e.LossValue)
                      + 2f * (e.EnemyNestHp - world.EnemyNestHp) - 2f * (e.MyNestHp - world.MyNestHp)
                      + 0.5f * (world.MyDeliveries - e.Deliveries - usualIncome);
@@ -224,16 +291,20 @@ public class CommanderController : ITeamController
                     + (e.Rescout && !world.Board.RescoutNeeded ? 5f : 0f);
         float fitness = 1f / (1f + MathF.Exp(-gain / FitnessScale));
 
-        if (judged && Learning)
+        bool updateWeights = judged && Learning && e.Number > 1;
+        if (e.Number == 1 && note == null)
+            note = "opening scout";
+
+        if (updateWeights)
         {
             Weights.Reward(e.Stance, fitness);
 
-            // An Assault is only possible after an Amass, so the Amass right before it shares the result.
-            if (e.Stance == Stance.Assault && History.Count > 0 && History[^1].Stance == Stance.Amass)
+            // An Assault is set up by Amass, so a recent Amass shares the Assault's result.
+            if (e.Stance == Stance.Assault && History.TakeLast(2).Any(r => r.Stance == Stance.Amass))
                 Weights.Reward(Stance.Amass, fitness);
         }
 
-        History.Add(new Round(e.Number, e.Stance, e.Start, world.ElapsedSeconds, gain, fitness, judged && Learning, note));
+        History.Add(new Round(e.Number, e.Stance, e.Start, world.ElapsedSeconds, gain, fitness, updateWeights, note));
     }
 
 

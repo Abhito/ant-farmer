@@ -49,7 +49,42 @@ public class Blackboard
     public int MyWorkers { get; private set; }
     public int MyBreakers { get; private set; }
 
+    // Where the strike group gathers. During Amass and Assault: between the nests, just outside the enemy's
+    // sight (Millington §6.1.1, tactical locations). Otherwise, and until the enemy nest is found or if the
+    // nests are too close, our own nest.
     public Vector2I RallyPoint { get; private set; }
+
+    // Our nest, where ants with nothing to do wait.
+    public Vector2I HomePoint { get; private set; }
+
+    // Where a lookout stands to see enemy pushes early: the forward staging spot. Our nest until the enemy
+    // nest is found. WatchNeeded: the enemy nest is known and none of our ants is keeping watch.
+    public Vector2I WatchPoint { get; private set; }
+    public bool WatchNeeded { get; private set; }
+    public int Watchers { get; private set; }
+
+    // The lowest-numbered ant keeping watch (-1 if none), so only one keeps the job if two take it at once.
+    public int WatcherId { get; private set; } = -1;
+    public int MyFlyers { get; private set; }
+
+    // The middle of each nest.
+    public Vector2 HomeCenter { get; private set; }
+    public Vector2 EnemyNestCenter { get; private set; }
+
+    // Our push: Breakers on their way to (or at) the enemy nest, and where they are on average.
+    public int OurPushBreakers { get; private set; }
+    public Vector2 OurPushCenter { get; private set; }
+
+    // An enemy push: enemy Breakers seen outside their own guard area within PushMemorySeconds, where they
+    // are on average, their value plus the enemy fighters seen near them (in food), and how close they are
+    // to our nest (0 at their nest, 1 at ours).
+    public int PushBreakers { get; private set; }
+    public Vector2 PushCenter { get; private set; }
+    public float PushValue { get; private set; }
+    public float PushCloseness { get; private set; }
+
+    // Our ants on the job of stopping a push, in food.
+    public float StopPushValue { get; private set; }
 
     // Seconds since any of our ants saw the enemy nest. Infinity until it's found.
     public float SecondsSinceEnemyNestSeen { get; private set; } = float.PositiveInfinity;
@@ -64,6 +99,14 @@ public class Blackboard
 
     // Danger above 1, as 0 to 1: 0 when we're at least as strong, 1 when they're twice as strong or more.
     public float DangerLevel => System.Math.Clamp(Danger - 1f, 0f, 1f);
+
+    // Enemy ants (not workers) seen within HomeDangerSeconds near our base: inside our guard area or up to
+    // HomeDangerGap cells outside it, and not inside their own guard area. In food.
+    public float HomeDangerValue { get; private set; }
+
+    // Home danger as 0 to 1: their value near our base / our army, at most 1. Armies sitting at their own
+    // base don't count.
+    public float HomeDanger { get; private set; }
 
     // The enemy nest is known but hasn't been seen for RescoutSeconds, so it's time to look again.
     public bool RescoutNeeded { get; private set; }
@@ -84,23 +127,32 @@ public class Blackboard
 
     private readonly Queue<(int Tick, float Army, float AtTheirNest)> _forceSightings = new();
 
+    private Vector2I? _forwardRally;
+
     public Blackboard(Team team) => Team = team;
 
-    // Fighting strength, used by ants to judge a fight nearby.
-    public static float Power(AntStats stats, float hp) => stats.AntDamage * hp;
+    // Fighting strength, used by ants to judge a fight nearby. A Bomber only ever lands one hit.
+    public static float Power(AntStats stats, float hp) => stats.Explodes ? stats.AntDamage : stats.AntDamage * hp;
 
     public void Update(Simulation sim)
     {
         ColonyKnowledge knowledge = sim.Knowledge(Team);
-        RallyPoint = sim.Map.Nests[Team][0];
+        Team enemyTeam = Simulation.Opponent(Team);
+        HomePoint = sim.Map.Nests[Team][0];
+        HomeCenter = Center(sim.Map.Nests[Team]);
         EnemyNestKnown = knowledge.EnemyNestKnown;
+        EnemyNestCenter = EnemyNestKnown ? Center(sim.Map.Nests[enemyTeam]) : HomeCenter;
+        bool staging = sim.Stance(Team) is Stance.Amass or Stance.Assault;
+        if (EnemyNestKnown)
+            _forwardRally ??= ForwardRally(sim);
+        RallyPoint = EnemyNestKnown && staging ? _forwardRally.Value : HomePoint;
+        WatchPoint = EnemyNestKnown ? _forwardRally.Value : HomePoint;
         KnownFood = knowledge.Piles.Count;
 
         ThreatsAtHome = 0;
         ThreatValueAtHome = 0f;
         EnemyArmyValue = 0f;
         EnemyValueAtTheirNest = 0f;
-        Team enemyTeam = Simulation.Opponent(Team);
         EnemyFlyers = 0;
         EnemyAntiAir = 0;
         _enemyGatherers.Clear();
@@ -151,6 +203,10 @@ public class Blackboard
         StrikeGroupBreakers = 0;
         MyWorkers = 0;
         MyBreakers = 0;
+        MyFlyers = 0;
+        Watchers = 0;
+        WatcherId = -1;
+        StopPushValue = 0f;
         foreach (Ant ant in sim.Ants)
         {
             if (ant.Team != Team)
@@ -170,8 +226,18 @@ public class Blackboard
 
             if (ant.Type == AntType.Breaker)
                 MyBreakers++;
+            if (ant.Type == AntType.Flyer)
+                MyFlyers++;
+            if (ant.Order.Role == Role.Watch)
+            {
+                Watchers++;
+                if (WatcherId < 0 || ant.Id < WatcherId)
+                    WatcherId = ant.Id;
+            }
             if (ant.Order.Role == Role.Explore)
                 Explorers++;
+            if (ant.Order.Role == Role.StopPush)
+                StopPushValue += stats.Cost;
             if (sim.Settings.IsRanged(ant.Type))
                 MyAntiAir++;
             if (ant.Type != AntType.Worker)
@@ -180,7 +246,7 @@ public class Blackboard
             if (stats.AntDamage > 0f && sim.DistanceFromNest(Team, ant.Position) <= sim.DefendLeash)
                 FightersValueAtHome += stats.Cost;
 
-            if (ant.Order.Role == Role.Rally && ant.Position.DistanceTo(RallyPoint) <= 4f)
+            if (ant.Order.Role == Role.Rally && ant.Position.DistanceTo(RallyPoint) <= sim.Settings.StrikeGroupRadius)
             {
                 StrikeGroupValue += stats.Cost;
                 if (ant.Type == AntType.Breaker)
@@ -188,8 +254,86 @@ public class Blackboard
             }
         }
 
+        UpdatePushes(sim, knowledge, enemyTeam);
+        WatchNeeded = EnemyNestKnown && WatchPoint != HomePoint && Watchers == 0;
+
         Danger = EnemyArmyRecent / System.Math.Max(MyArmyValue, 10f);
+        int homeRecent = (int)(sim.Settings.HomeDangerSeconds * sim.Settings.TicksPerSecond);
+        float homeReach = sim.DefendLeash + sim.Settings.HomeDangerGap;
+        HomeDangerValue = knowledge.Enemies
+            .Where(e => e.Type != AntType.Worker && sim.Tick - e.SeenTick <= homeRecent
+                        && sim.DistanceFromNest(Team, e.Position) <= homeReach
+                        && (!EnemyNestKnown || sim.DistanceFromNest(enemyTeam, e.Position) > sim.DefendLeash))
+            .Sum(e => sim.Settings.Stats(e.Type).Cost);
+        HomeDanger = System.Math.Min(1f, HomeDangerValue / System.Math.Max(MyArmyValue, 10f));
         GathererLossesAway = _workerLosses.Count;
         RaidedSpot = _workerLosses.Count > 0 ? _workerLosses[^1].Cell : null;
     }
+
+    // Prevents two ants deciding on the same tick from both claiming the single lookout slot.
+    public void ClaimWatcher(int antId)
+    {
+        Watchers++;
+        WatchNeeded = false;
+        if (WatcherId < 0 || antId < WatcherId)
+            WatcherId = antId;
+    }
+
+    private void UpdatePushes(Simulation sim, ColonyKnowledge knowledge, Team enemyTeam)
+    {
+        // Ours: Breakers that have set off for the enemy nest.
+        OurPushBreakers = 0;
+        Vector2 sum = Vector2.Zero;
+        foreach (Ant ant in sim.Ants)
+        {
+            if (ant.Team == Team && !ant.IsDead && ant.Type == AntType.Breaker && ant.Order.Role == Role.AttackNest)
+            {
+                OurPushBreakers++;
+                sum += ant.Position;
+            }
+        }
+        OurPushCenter = OurPushBreakers > 0 ? sum / OurPushBreakers : HomeCenter;
+
+        // Theirs: enemy Breakers seen recently outside their own guard area (if their nest is known).
+        int recent = (int)(sim.Settings.PushMemorySeconds * sim.Settings.TicksPerSecond);
+        var breakers = knowledge.Enemies
+            .Where(e => e.Type == AntType.Breaker && sim.Tick - e.SeenTick <= recent
+                        && (!EnemyNestKnown || sim.DistanceFromNest(enemyTeam, e.Position) > sim.DefendLeash))
+            .ToList();
+        PushBreakers = breakers.Count;
+        PushValue = 0f;
+        PushCloseness = 0f;
+        if (PushBreakers == 0)
+        {
+            PushCenter = EnemyNestCenter;
+            return;
+        }
+
+        PushCenter = breakers.Aggregate(Vector2.Zero, (s, e) => s + e.Position) / PushBreakers;
+        PushValue = knowledge.Enemies
+            .Where(e => e.Type != AntType.Worker && sim.Tick - e.SeenTick <= recent
+                        && (e.Type == AntType.Breaker ? breakers.Contains(e) : e.Position.DistanceTo(PushCenter) <= sim.Settings.EscortRadius))
+            .Sum(e => sim.Settings.Stats(e.Type).Cost);
+        float between = EnemyNestKnown
+            ? HomeCenter.DistanceTo(EnemyNestCenter)
+            : System.Math.Max(sim.Map.Width, sim.Map.Height) * 0.6f;
+        PushCloseness = between <= 0f ? 1f : System.Math.Clamp(1f - sim.DistanceFromNest(Team, PushCenter) / between, 0f, 1f);
+    }
+
+    // On the line between the nests: StagingGap outside the enemy guard area, but no more than halfway,
+    // on a walkable cell our ground ants can reach. Our nest if the nests are too close for that.
+    private Vector2I ForwardRally(Simulation sim)
+    {
+        float between = HomeCenter.DistanceTo(EnemyNestCenter);
+        float fromHome = System.Math.Min(between / 2f, between - (sim.DefendLeash + sim.Settings.StagingGap));
+        if (fromHome <= sim.DefendLeash)
+            return HomePoint;
+
+        Vector2 point = HomeCenter + (EnemyNestCenter - HomeCenter).Normalized() * fromHome;
+        Vector2I cell = sim.Pathfinder.NearestWalkable(point);
+        return float.IsPositiveInfinity(sim.Pathfinder.TravelCost(cell, HomePoint)) ? HomePoint : cell;
+    }
+
+    private static Vector2 Center(IReadOnlyList<Vector2I> cells) =>
+        cells.Aggregate(Vector2.Zero, (s, c) => s + (Vector2)c) / cells.Count;
 }

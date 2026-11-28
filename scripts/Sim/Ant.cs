@@ -23,11 +23,27 @@ public class Ant
 
     public Ant ChaseTarget { get; set; }
 
+    // The pushing Breaker this ant is escorting, if any. It sticks with that one until it dies.
+    public Ant EscortedBreaker { get; set; }
+
     // Where this ant is scouting to, if it's exploring.
     public Vector2I? ExploreTarget { get; set; }
 
-    // Its own AI's last reasoning, for logs and the debug view.
-    public string Thought { get; set; } = "";
+    // Its own AI's last scored options, for logs and the inspector.
+    public Role? BestScoredAction { get; private set; }
+    public IReadOnlyList<(Role Action, float Score)> DecisionScores => _decisionScores;
+    private readonly List<(Role Action, float Score)> _decisionScores = new();
+
+    public string Thought => BestScoredAction is not Role best
+        ? ""
+        : $"{AntBrain.ActionName(best)}: {string.Join(", ", _decisionScores.ConvertAll(s => $"{AntBrain.ActionName(s.Action)} {s.Score:0.00}"))}";
+
+    public void SetDecision(Role best, List<(Role Action, float Score)> scores)
+    {
+        BestScoredAction = best;
+        _decisionScores.Clear();
+        _decisionScores.AddRange(scores);
+    }
 
     public int OrderChangedTick { get; set; } = -1000;
 
@@ -83,6 +99,7 @@ public class Ant
         Order = order;
         ChaseTarget = null;
         ExploreTarget = null;
+        EscortedBreaker = null;
 
         if (!CarryingFood)
             TargetFood = null;
@@ -121,6 +138,8 @@ public class Ant
         CarriedFrom = null;
         TargetFood = null;
         ChaseTarget = null;
+        ExploreTarget = null;
+        EscortedBreaker = null;
         Stop();
     }
 

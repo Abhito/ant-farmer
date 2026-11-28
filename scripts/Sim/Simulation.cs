@@ -13,6 +13,13 @@ public enum MatchEnd
 }
 
 /// <summary>
+/// One resolved attack, kept briefly so the view can draw tracers and bite flashes. Blast is the radius of
+/// a Bomber's explosion at To (0 for a normal attack).
+/// </summary>
+public readonly record struct AttackFlash(Vector2 From, Vector2 To, Team AttackerTeam, bool Ranged, int Tick,
+    float Blast = 0f);
+
+/// <summary>
 /// The full game state for one match, advanced one fixed tick at a time. It never reads frame time,
 /// so a match plays out the same whether drawn, sped up, or run headless.
 /// </summary>
@@ -68,6 +75,11 @@ public class Simulation
 
     private readonly List<(Ant Biter, Ant Target)> _pendingBites = new();
     private readonly List<Ant> _pendingNestHits = new();
+    private readonly List<(Team Viewer, Ant Attacker)> _pendingReveals = new();
+
+    // Recent resolved attacks for drawing tracers/flashes.
+    public IReadOnlyList<AttackFlash> AttackFlashes => _attackFlashes;
+    private readonly List<AttackFlash> _attackFlashes = new();
 
     public IReadOnlyDictionary<Team, int> RoleChanges => _roleChanges;
     private readonly Dictionary<Team, int> _roleChanges = new() { [Team.Red] = 0, [Team.Blue] = 0 };
@@ -94,6 +106,7 @@ public class Simulation
 
     // Fires when an ant's order actually changes, with the AI's reason.
     public event Action<Simulation, Ant, string> RoleChanged;
+    public bool HasRoleChangedListeners => RoleChanged != null;
 
     public event Action<Simulation, Ant> AntBuilt;
 
@@ -281,17 +294,21 @@ public class Simulation
             if (_antAi[ant.Team] && (Tick + ant.Id) % Settings.DecisionTicks == 0)
                 AntBrain.Decide(ant, this);
 
-            float speed = distancePerTick * Stats(ant).Speed * (ant.CarryingFood ? Settings.CarrySpeedFactor : 1f);
+            float speed = distancePerTick * Stats(ant).Speed * (ant.CarryingFood ? Stats(ant).CarrySpeed : 1f);
             ant.Advance(speed, PathfinderFor(ant));
             RunBehavior(ant);
         }
 
+        ResolveAttacks();
+
         foreach (ColonyKnowledge knowledge in _knowledge.Values)
             knowledge.Update(this);
+        foreach ((Team viewer, Ant attacker) in _pendingReveals)
+            _knowledge[viewer].Reveal(attacker);
+        _pendingReveals.Clear();
         foreach (Blackboard board in _blackboards.Values)
             board.Update(this);
 
-        ResolveAttacks();
         CheckForEnd();
     }
 
@@ -325,6 +342,12 @@ public class Simulation
                 break;
             case Role.Protect:
                 ProtectBehavior.Update(ant, this);
+                break;
+            case Role.StopPush:
+                StopPushBehavior.Update(ant, this);
+                break;
+            case Role.Watch:
+                WatchBehavior.Update(ant, this);
                 break;
         }
     }
@@ -481,24 +504,48 @@ public class Simulation
     // All damage this tick lands at once, so an ant killed this tick still gets its own attack in.
     private void ResolveAttacks()
     {
+        int flashLifetime = Math.Max(1, Ticks(0.25f));
+        _attackFlashes.RemoveAll(f => Tick - f.Tick > flashLifetime);
+
         var damage = new Dictionary<Ant, float>();
         var firstBiter = new Dictionary<Ant, Ant>();
 
         foreach ((Ant biter, Ant target) in _pendingBites)
         {
-            _knowledge[target.Team].Reveal(biter);
+            _pendingReveals.Add((target.Team, biter));
             biter.BiteCooldownLeft = Ticks(Jittered(Settings.BiteCooldownSeconds, Settings.BiteCooldownJitter));
+            if (Stats(biter).Explodes)
+            {
+                // A blast: every enemy ground ant near the target is hit, and the Bomber dies.
+                _attackFlashes.Add(new AttackFlash(biter.Position, target.Position, biter.Team, false, Tick, Settings.BlastRadius));
+                foreach (Ant victim in _ants)
+                {
+                    if (victim.Team == biter.Team || victim.IsDead || Stats(victim).Flies
+                        || victim.Position.DistanceTo(target.Position) > Settings.BlastRadius)
+                        continue;
+                    damage[victim] = damage.GetValueOrDefault(victim) + Stats(biter).AntDamage;
+                    firstBiter.TryAdd(victim, biter);
+                }
+                damage[biter] = damage.GetValueOrDefault(biter) + biter.Hp;
+                continue;
+            }
+
+            _attackFlashes.Add(new AttackFlash(biter.Position, target.Position, biter.Team, Settings.IsRanged(biter.Type), Tick));
             damage[target] = damage.GetValueOrDefault(target) + Stats(biter).AntDamage;
             firstBiter.TryAdd(target, biter);
         }
 
         foreach (Ant ant in _pendingNestHits)
         {
-            _knowledge[Opponent(ant.Team)].Reveal(ant);
-            ant.BiteCooldownLeft = Ticks(Jittered(Settings.BiteCooldownSeconds, Settings.BiteCooldownJitter));
             Team enemy = Opponent(ant.Team);
+            _pendingReveals.Add((enemy, ant));
+            Vector2I hitCell = Map.Nests[enemy].OrderBy(c => ant.Position.DistanceSquaredTo(c)).First();
+            _attackFlashes.Add(new AttackFlash(ant.Position, hitCell, ant.Team, Settings.IsRanged(ant.Type), Tick));
+            ant.BiteCooldownLeft = Ticks(Jittered(Settings.BiteCooldownSeconds, Settings.BiteCooldownJitter));
             _nestHp[enemy] = Mathf.Max(0f, _nestHp[enemy] - Stats(ant).NestDamage);
-            damage[ant] = damage.GetValueOrDefault(ant) + Settings.NestRecoil;
+            _knowledge[ant.Team].SeeEnemyNestHp(_nestHp[enemy], Tick);
+            // A Bomber blows itself up on the nest.
+            damage[ant] = damage.GetValueOrDefault(ant) + (Stats(ant).Explodes ? ant.Hp : Settings.NestRecoil);
         }
 
         foreach ((Ant ant, float amount) in damage)

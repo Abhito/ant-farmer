@@ -6,48 +6,27 @@ using Godot;
 namespace AntFarmer.View;
 
 /// <summary>
-/// The HUD's explanation panels: what each commander is doing and why (C), the clicked ant's choice and
-/// scores, and the legend of ant shapes (L).
+/// The HUD's explanation panels on the right: what each commander is doing and why, and the legend of ant
+/// shapes. Both are switched on from the toolbar.
 /// </summary>
 public partial class Hud
 {
     public const float PanelWidth = 430f;
 
-    // The ant clicked on, if any.
-    public Ant SelectedAnt { get; set; }
-
-    public bool ShowCommanders { get; set; } = true;
+    public bool ShowCommanders { get; set; }
     public bool ShowLegend { get; set; }
 
     private Label _redCommander;
     private Label _blueCommander;
     private Control _redCommanderPanel;
     private Control _blueCommanderPanel;
-    private Label _selection;
-    private Control _selectionPanel;
     private Control _legendPanel;
 
     private void BuildPanels()
     {
         (_redCommanderPanel, _redCommander) = MakePanel(HorizontalAlignment.Left);
-        _redCommanderPanel.Position = new Vector2(10, BarHeight + 8);
-
         (_blueCommanderPanel, _blueCommander) = MakePanel(HorizontalAlignment.Left);
-        _blueCommanderPanel.SetAnchorsPreset(Control.LayoutPreset.TopRight);
-        _blueCommanderPanel.GrowHorizontal = Control.GrowDirection.Begin;
-        _blueCommanderPanel.Position = new Vector2(-PanelWidth - 10, BarHeight + 8);
-
-        (_selectionPanel, _selection) = MakePanel(HorizontalAlignment.Left);
-        _selectionPanel.SetAnchorsPreset(Control.LayoutPreset.BottomLeft);
-        _selectionPanel.GrowVertical = Control.GrowDirection.Begin;
-        _selectionPanel.Position = new Vector2(10, -BottomMargin - 10);
-
-        var legend = new Legend();
-        _legendPanel = WrapInPanel(legend);
-        _legendPanel.SetAnchorsPreset(Control.LayoutPreset.BottomRight);
-        _legendPanel.GrowHorizontal = Control.GrowDirection.Begin;
-        _legendPanel.GrowVertical = Control.GrowDirection.Begin;
-        _legendPanel.Position = new Vector2(-10, -BottomMargin - 10);
+        _legendPanel = WrapInPanel(new Legend());
     }
 
     private void UpdatePanels()
@@ -60,24 +39,25 @@ public partial class Hud
             _blueCommander.Text = CommanderText(Team.Blue);
         }
 
-        _selectionPanel.Visible = SelectedAnt != null;
-        if (SelectedAnt != null)
-            _selection.Text = SelectionText(SelectedAnt);
-
         _legendPanel.Visible = ShowLegend;
 
-        // Keep the right-hand and bottom panels against their edges as their text grows.
-        _blueCommanderPanel.Position = new Vector2(GetViewport().GetVisibleRect().Size.X - _blueCommanderPanel.Size.X - 10, BarHeight + 8);
-        _selectionPanel.Position = new Vector2(10, GetViewport().GetVisibleRect().Size.Y - BottomMargin - 10 - _selectionPanel.Size.Y);
-        _legendPanel.Position = GetViewport().GetVisibleRect().Size - _legendPanel.Size - new Vector2(10, BottomMargin + 10);
+        // Stacked against the right edge (the inspector uses the left), as their text grows and shrinks.
+        Vector2 view = GetViewport().GetVisibleRect().Size;
+        _redCommanderPanel.Position = new Vector2(view.X - _redCommanderPanel.Size.X - 10, BarHeight + 8);
+        _blueCommanderPanel.Position = new Vector2(view.X - _blueCommanderPanel.Size.X - 10,
+            _redCommanderPanel.Position.Y + _redCommanderPanel.Size.Y + 8);
+        _legendPanel.Position = view - _legendPanel.Size - new Vector2(10, BottomMargin + 10);
     }
 
-    private string CommanderText(Team team)
+    private string CommanderText(Team team) => $"{team.ToString().ToUpper()}  ·  {CommanderDetails(team)}";
+
+    // The stance and why, the last build and why, the learned weights, and what the colony knows.
+    private string CommanderDetails(Team team)
     {
         if (!_sim.UsesAntAi(team))
-            return $"{team.ToString().ToUpper()}: no stance yet";
+            return "no stance yet";
 
-        string text = $"{team.ToString().ToUpper()}  ·  stance {_sim.Stance(team).ToString().ToUpper()}\n" +
+        string text = $"stance {_sim.Stance(team).ToString().ToUpper()}\n" +
                       $"why: {_sim.StanceReason(team)}";
 
         if (_sim.LastBuild(team) is { } build)
@@ -98,39 +78,6 @@ public partial class Hud
                 $"enemy army ~{board.EnemyArmyRecent:0} vs ours {board.MyArmyValue:0}";
         return text;
     }
-
-    private string SelectionText(Ant ant)
-    {
-        string who = $"{ant.Team} {ant.Type.ToString().ToLower()} #{ant.Id}";
-        if (ant.IsDead)
-            return $"{who}: dead";
-
-        string text = $"{who}  ·  HP {ant.Hp:0.#}/{ant.MaxHp:0.#}  ·  {Describe(ant.Order.Role)}" +
-                      (ant.CarryingFood ? ", carrying food" : "");
-
-        // The ant's own reasoning: "chosen: action score, action score, ...".
-        int colon = ant.Thought.IndexOf(": ");
-        if (colon > 0)
-            text += $"\nscores: {ant.Thought[(colon + 2)..]}";
-        else if (!_sim.UsesAntAi(ant.Team))
-            text += "\n(follows its controller's orders)";
-
-        return text;
-    }
-
-    private static string Describe(Role role) => role switch
-    {
-        Role.Gather => "gathering",
-        Role.Defend => "guarding the nest",
-        Role.Intercept => "fighting",
-        Role.AttackNest => "attacking the nest",
-        Role.Rally => "waiting with the group",
-        Role.Explore => "exploring",
-        Role.Flee => "fleeing home",
-        Role.Raid => "raiding",
-        Role.Protect => "protecting gatherers",
-        _ => role.ToString().ToLower(),
-    };
 
     private (Control Panel, Label Text) MakePanel(HorizontalAlignment align)
     {
@@ -174,6 +121,7 @@ public partial class Hud
             (AntType.Autonomous, "Autonomous: ranged, ignores the stance"),
             (AntType.Flyer, "Flyer: flies over terrain, raids"),
             (AntType.Breaker, "Breaker: breaks the nest"),
+            (AntType.Bomber, "Bomber: explodes on clumps of enemies"),
         };
 
         public Legend()
@@ -185,7 +133,7 @@ public partial class Hud
         public override void _Draw()
         {
             Font font = GetThemeDefaultFont();
-            DrawString(font, new Vector2(0, 14), "Ants (L hides this)", fontSize: 14, modulate: new Color(1, 1, 1, 0.75f));
+            DrawString(font, new Vector2(0, 14), "Ants", fontSize: 14, modulate: new Color(1, 1, 1, 0.75f));
             for (int i = 0; i < Rows.Length; i++)
             {
                 float y = 22 + Row * i + Row / 2;

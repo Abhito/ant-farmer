@@ -35,6 +35,9 @@ public class ColonyKnowledge
     // Where each explorer is heading, so explorers spread out.
     private readonly Dictionary<int, Vector2I> _exploreTargets = new();
 
+    // Ants whose reachable area is already completely explored (explored cells never revert).
+    private readonly HashSet<int> _exploreExhausted = new();
+
     private readonly MapData _map;
     private int _tick;
 
@@ -89,14 +92,18 @@ public class ColonyKnowledge
         _tick = sim.Tick;
         _visibleNow.Clear();
 
-        var eyes = new List<(Vector2 Point, float Radius)>();
+        var eyes = new List<(Vector2 Point, float Radius, float RadiusSq)>();
+        float nestSightSq = sim.Settings.NestSight * sim.Settings.NestSight;
         foreach (Vector2I cell in sim.Map.Nests[Team])
-            eyes.Add((cell, sim.Settings.NestSight));
+            eyes.Add((cell, sim.Settings.NestSight, nestSightSq));
         foreach (Ant ant in sim.Ants)
             if (ant.Team == Team && !ant.IsDead)
-                eyes.Add((ant.Position, sim.Stats(ant).Sight));
+            {
+                float sight = sim.Stats(ant).Sight;
+                eyes.Add((ant.Position, sight, sight * sight));
+            }
 
-        foreach ((Vector2 point, float radius) in eyes)
+        foreach ((Vector2 point, float radius, _) in eyes)
             MarkSeen(point, radius);
 
         foreach (FoodPile pile in sim.Food)
@@ -113,10 +120,19 @@ public class ColonyKnowledge
 
         foreach (Ant enemy in sim.Ants)
         {
-            if (enemy.Team == Team)
+            if (enemy.Team == Team || (enemy.IsDead && !_enemies.ContainsKey(enemy.Id)))
                 continue;
 
-            bool seen = eyes.Any(e => e.Point.DistanceTo(enemy.Position) <= e.Radius);
+            bool seen = false;
+            Vector2 pos = enemy.Position;
+            for (int i = 0; i < eyes.Count; i++)
+            {
+                if (eyes[i].Point.DistanceSquaredTo(pos) <= eyes[i].RadiusSq)
+                {
+                    seen = true;
+                    break;
+                }
+            }
             if (!seen)
                 continue;
 
@@ -131,8 +147,16 @@ public class ColonyKnowledge
         foreach (int id in _enemies.Values.Where(e => _tick - e.SeenTick > forgetAfter).Select(e => e.Id).ToList())
             _enemies.Remove(id);
 
-        foreach (int id in _exploreTargets.Keys.Where(id => sim.AntById(id) is not { IsDead: false }).ToList())
+        foreach (int id in _exploreTargets.Keys.Where(id => sim.AntById(id) is not { IsDead: false, ExploreTarget: not null }).ToList())
             _exploreTargets.Remove(id);
+    }
+
+    /// <summary>Records direct knowledge of the enemy nest's HP (e.g. when our ant hits it).</summary>
+    public void SeeEnemyNestHp(float hp, int tick)
+    {
+        EnemyNestKnown = true;
+        EnemyNestSeenTick = tick;
+        EnemyNestHp = hp;
     }
 
     /// <summary>An enemy that attacks us gives away where it is.</summary>
@@ -191,6 +215,9 @@ public class ColonyKnowledge
     /// </summary>
     public Vector2I? FindExploreTarget(Ant ant, Pathfinder pathfinder, float spacing)
     {
+        if (_exploreExhausted.Contains(ant.Id))
+            return null;
+
         var others = _exploreTargets.Where(p => p.Key != ant.Id).Select(p => p.Value).ToList();
         Vector2I? fallback = null;
 
@@ -219,7 +246,11 @@ public class ColonyKnowledge
             }
         }
 
-        return fallback is Vector2I f ? Claim(ant.Id, f) : null;
+        if (fallback is Vector2I f)
+            return Claim(ant.Id, f);
+
+        _exploreExhausted.Add(ant.Id);
+        return null;
     }
 
     public void ReleaseExploreTarget(int antId) => _exploreTargets.Remove(antId);

@@ -17,8 +17,8 @@ public static class DefendBehavior
         // Keep chasing the current target until it dies, stops being a valid target, or leaves the area.
         Ant target = ant.ChaseTarget;
         if (target == null || target.IsDead || !sim.CanAttack(ant, target) || !InHomeArea(target.PreviousPosition))
-            target = Combat.NearestEnemy(sim, ant.Team, ant.PreviousPosition,
-                filter: other => sim.CanAttack(ant, other) && InHomeArea(other.PreviousPosition));
+            target = Combat.BestTarget(sim, ant, ant.PreviousPosition,
+                filter: other => InHomeArea(other.PreviousPosition));
 
         ant.ChaseTarget = target;
 

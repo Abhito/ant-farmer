@@ -4,8 +4,8 @@ using Godot;
 namespace AntFarmer.View;
 
 /// <summary>
-/// Draws the ants (see AntShapes), health bars, the selected ant's highlight and sight, fading death marks,
-/// and each nest's health bar.
+/// Draws the ants (see AntShapes), their health bars, the selected ant's highlight and sight, and fading
+/// death marks. Nest health is shown in the top bar (HudTopBar).
 /// </summary>
 public partial class AntView : Node2D
 {
@@ -20,6 +20,7 @@ public partial class AntView : Node2D
     private static readonly Color BarEmpty = new(0.95f, 0.2f, 0.15f);
     private static readonly Color SelectedRing = new(1f, 1f, 1f, 1f);
     private static readonly Color SightRing = new(1f, 1f, 1f, 0.25f);
+    private static readonly Color HoverRing = new(1f, 1f, 1f, 0.6f);
 
     private Simulation _sim;
 
@@ -32,6 +33,12 @@ public partial class AntView : Node2D
     // The ant clicked on, if any.
     public Ant Selected { get; set; }
 
+    // The ant under the mouse in the inspector's list, if any.
+    public Ant Hovered { get; set; }
+
+    // The colony shown in the inspector; its nest gets an outline.
+    public Team? SelectedNest { get; set; }
+
     private bool HiddenByFog(Ant ant) =>
         FogTeam is Team team && ant.Team != team && !_sim.Knowledge(team).IsVisible(ant);
 
@@ -39,6 +46,8 @@ public partial class AntView : Node2D
     {
         _sim = sim;
         Selected = null;
+        Hovered = null;
+        SelectedNest = null;
         QueueRedraw();
     }
 
@@ -69,6 +78,8 @@ public partial class AntView : Node2D
             }
         }
 
+        DrawAttackFlashes(tile);
+
         if (Selected is { IsDead: false } selected)
         {
             Vector2 center = MapView.GridToWorld(DrawnPosition(selected));
@@ -76,8 +87,11 @@ public partial class AntView : Node2D
             DrawArc(center, tile * _sim.Stats(selected).Sight, 0, Mathf.Tau, 64, SightRing, 2f);
         }
 
-        foreach (Team team in new[] { Team.Red, Team.Blue })
-            DrawNestBar(team, tile);
+        if (Hovered is { IsDead: false } hovered && hovered != Selected)
+            DrawArc(MapView.GridToWorld(DrawnPosition(hovered)), tile * (AntShapes.Size(hovered.Type) + 0.45f), 0, Mathf.Tau, 32, HoverRing, 2f);
+
+        if (SelectedNest is Team nest)
+            DrawNestOutline(nest, tile);
     }
 
     private void DrawAnt(Ant ant, float tile)
@@ -92,20 +106,21 @@ public partial class AntView : Node2D
         }
     }
 
-    private void DrawNestBar(Team team, float tile)
+    // A box around the nest's cells.
+    private void DrawNestOutline(Team team, float tile)
     {
         var cells = _sim.Map.Nests[team];
-        Vector2 top = new(0, float.MaxValue);
-        Vector2 sum = Vector2.Zero;
+        Vector2 min = MapView.GridToWorld(cells[0]);
+        Vector2 max = min;
         foreach (Vector2I c in cells)
         {
             Vector2 p = MapView.GridToWorld(c);
-            sum += p;
-            top.Y = Mathf.Min(top.Y, p.Y);
+            min = min.Min(p);
+            max = max.Max(p);
         }
 
-        top.X = sum.X / cells.Count;
-        DrawBar(top + new Vector2(0, -tile * 1.1f), tile * 2.5f, 8f, _sim.NestHp[team] / _sim.Settings.NestHp);
+        var box = new Rect2(min, max - min).Grow(tile * 0.75f);
+        DrawRect(box, SelectedRing, filled: false, width: 3f);
     }
 
     private void DrawBar(Vector2 center, float width, float height, float fraction)
@@ -114,6 +129,52 @@ public partial class AntView : Node2D
         var back = new Rect2(center - new Vector2(width / 2, height / 2), new Vector2(width, height));
         DrawRect(back.Grow(1.5f), BarBack);
         DrawRect(new Rect2(back.Position, new Vector2(width * fraction, height)), BarEmpty.Lerp(BarFull, fraction));
+    }
+
+    private void DrawAttackFlashes(float tile)
+    {
+        const float duration = 0.25f;
+        float now = _sim.Tick + TickBlend;
+        float lifetime = duration * _sim.Settings.TicksPerSecond;
+
+        foreach (AttackFlash flash in _sim.AttackFlashes)
+        {
+            if (FogTeam is Team fog && flash.AttackerTeam != fog)
+            {
+                ColonyKnowledge knowledge = _sim.Knowledge(fog);
+                var fromCell = new Vector2I(Mathf.RoundToInt(flash.From.X), Mathf.RoundToInt(flash.From.Y));
+                var toCell = new Vector2I(Mathf.RoundToInt(flash.To.X), Mathf.RoundToInt(flash.To.Y));
+                if (!knowledge.IsSeenNow(fromCell) && !knowledge.IsSeenNow(toCell))
+                    continue;
+            }
+
+            float alpha = Mathf.Clamp(1f - (now - flash.Tick) / lifetime, 0f, 1f);
+            if (alpha <= 0f)
+                continue;
+
+            Vector2 from = MapView.GridToWorld(flash.From);
+            Vector2 to = MapView.GridToWorld(flash.To);
+            Color color = MapView.TeamColor(flash.AttackerTeam).Lightened(0.45f) with { A = alpha * 0.9f };
+
+            if (flash.Blast > 0f)
+            {
+                // A Bomber's explosion: a filled flash that fades, ringed at the blast radius.
+                float radius = flash.Blast * tile;
+                DrawCircle(to, radius, AntShapes.BlastColor with { A = alpha * 0.35f });
+                DrawArc(to, radius, 0f, Mathf.Tau, 32, AntShapes.BlastColor with { A = alpha }, 2.5f);
+            }
+            else if (flash.Ranged)
+            {
+                DrawLine(from, to, color, 2f);
+                DrawCircle(to, tile * 0.14f, Colors.White with { A = alpha * 0.85f });
+            }
+            else
+            {
+                Vector2 mid = from.Lerp(to, 0.7f);
+                DrawLine(from.Lerp(to, 0.25f), to, color, 2.5f);
+                DrawCircle(mid, tile * 0.16f, Colors.White with { A = alpha * 0.75f });
+            }
+        }
     }
 
     private void DrawDeathMark(Ant ant, float size)

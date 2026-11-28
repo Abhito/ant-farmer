@@ -59,15 +59,33 @@ public class BuildUtility
         _scores[AntType.Breaker] = (world.EnemyNestKnown ? 0.3f : 0.1f) + 0.4f * breakersMissing + 0.3f * nestDamaged
                                    - 0.05f * Math.Max(0, myBreakers - 4);
 
+        // Bombers answer clumps: an enemy push (more the closer it is) or an army massed at their nest (what
+        // an Assault walks into). Their blast can't touch flyers, so they're worth less against many.
+        int myBombers = world.MyAnts.Count(a => !a.Dead && a.Type == AntType.Bomber)
+                        + world.MyBuildQueue.Count(t => t == AntType.Bomber);
+        float pushLevel = board.PushBreakers > 0 ? 0.5f + 0.5f * board.PushCloseness : 0f;
+        float massed = Clamp01(board.EnemyAtTheirNestRecent / 40f);
+        float enemyFlyers = Clamp01(board.EnemyFlyers / 4f);
+        _scores[AntType.Bomber] = (0.1f + 0.5f * pushLevel + 0.3f * massed) * (1f - 0.7f * enemyFlyers)
+                                  - 0.08f * Math.Max(0, myBombers - 3);
+
+        // Explore favours Workers: the starting Generalists do the scouting, and the economy has to start early
+        // (every match opens with an Explore round).
         AntType favored = world.Stance switch
         {
-            Stance.Explore => UseAutonomous ? AntType.Autonomous : AntType.Generalist,
+            Stance.Explore => AntType.Worker,
             Stance.Expand => AntType.Worker,
             Stance.Defend => AntType.Soldier,
             Stance.Raid => AntType.Flyer,
+            Stance.Intercept => AntType.Soldier,
             _ => AntType.Breaker,
         };
         _scores[favored] += StanceBonus;
+
+        // While our Breakers are pushing, no more Breakers: they would follow alone. Building them resumes once
+        // the push is over.
+        if (board.OurPushBreakers > 0)
+            _scores.Remove(AntType.Breaker);
 
         // Highest score wins; ties go to the cheaper ant.
         AntType best = _scores.OrderByDescending(p => p.Value).ThenBy(p => world.Settings.Stats(p.Key).Cost).First().Key;

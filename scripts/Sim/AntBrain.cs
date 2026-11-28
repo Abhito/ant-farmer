@@ -29,22 +29,34 @@ public static class AntBrain
     {
         AntType.Worker => new[] { Role.Explore, Role.Gather, Role.Flee },
         AntType.Generalist or AntType.Autonomous => new[]
-            { Role.Explore, Role.Gather, Role.Flee, Role.Defend, Role.Protect, Role.Intercept, Role.Rally, Role.AttackNest },
-        AntType.Soldier => new[] { Role.Defend, Role.Protect, Role.Intercept, Role.Rally, Role.Raid, Role.AttackNest },
-        AntType.Flyer => new[] { Role.Explore, Role.Flee, Role.Protect, Role.Intercept, Role.Raid, Role.AttackNest },
+        {
+            Role.Explore, Role.Gather, Role.Flee, Role.Defend, Role.Protect, Role.Intercept, Role.Rally, Role.AttackNest,
+            Role.StopPush, Role.Watch,
+        },
+        AntType.Soldier => new[]
+        {
+            Role.Defend, Role.Protect, Role.Intercept, Role.Rally, Role.Raid, Role.AttackNest, Role.StopPush, Role.Watch,
+        },
+        AntType.Flyer => new[]
+        {
+            Role.Explore, Role.Flee, Role.Protect, Role.Intercept, Role.Rally, Role.Raid, Role.AttackNest, Role.StopPush,
+            Role.Watch,
+        },
         AntType.Breaker => new[] { Role.Rally, Role.AttackNest },
+        AntType.Bomber => new[] { Role.Flee, Role.Defend, Role.Intercept, Role.Rally, Role.AttackNest, Role.StopPush },
         _ => Array.Empty<Role>(),
     };
 
     // How much each stance boosts or damps each action. 1 means no change.
     public static float StanceBias(Stance stance, Role action) => stance switch
     {
-        Stance.Explore => action switch { Role.Explore => 2f, Role.Protect => 0.8f, Role.Defend => 0.8f, Role.Rally => 0.5f, Role.Raid => 0.5f, Role.AttackNest => 0.2f, _ => 1f },
+        Stance.Explore => action switch { Role.Explore => 2f, Role.Protect => 0.8f, Role.Defend => 0.8f, Role.Rally => 0.5f, Role.Raid => 0.5f, Role.AttackNest => 0.2f, Role.StopPush => 0.6f, _ => 1f },
         Stance.Expand => action switch { Role.Explore => 0.8f, Role.Gather => 1.5f, Role.Protect => 1.5f, Role.Rally => 0.5f, Role.Raid => 0.6f, Role.AttackNest => 0.2f, _ => 1f },
-        Stance.Defend => action switch { Role.Explore => 0.3f, Role.Defend => 2f, Role.Protect => 1.5f, Role.Intercept => 1.2f, Role.Rally => 0.3f, Role.Raid => 0.3f, Role.AttackNest => 0.1f, _ => 1f },
+        Stance.Defend => action switch { Role.Explore => 0.3f, Role.Defend => 2f, Role.Protect => 1.5f, Role.Intercept => 1.2f, Role.Rally => 0.3f, Role.Raid => 0.3f, Role.AttackNest => 0.1f, Role.StopPush => 1.2f, _ => 1f },
         Stance.Amass => action switch { Role.Explore => 0.5f, Role.Protect => 0.8f, Role.Defend => 0.8f, Role.Rally => 2f, Role.Raid => 0.5f, Role.AttackNest => 0.2f, _ => 1f },
-        Stance.Raid => action switch { Role.Explore => 0.6f, Role.Defend => 0.8f, Role.Rally => 0.5f, Role.Raid => 2f, Role.AttackNest => 0.3f, _ => 1f },
-        Stance.Assault => action switch { Role.Explore => 0.4f, Role.Gather => 0.8f, Role.Protect => 0.6f, Role.Defend => 0.6f, Role.Intercept => 1.2f, Role.Rally => 0.6f, Role.Raid => 0.6f, Role.AttackNest => 2f, _ => 1f },
+        Stance.Raid => action switch { Role.Explore => 0.6f, Role.Defend => 0.8f, Role.Rally => 0.5f, Role.Raid => 2f, Role.AttackNest => 0.3f, Role.StopPush => 0.6f, _ => 1f },
+        Stance.Assault => action switch { Role.Explore => 0.4f, Role.Gather => 0.8f, Role.Protect => 0.6f, Role.Defend => 0.6f, Role.Intercept => 1.2f, Role.Rally => 0.6f, Role.Raid => 0.6f, Role.AttackNest => 2f, Role.StopPush => 0.3f, _ => 1f },
+        Stance.Intercept => action switch { Role.Explore => 0.3f, Role.Gather => 0.6f, Role.Protect => 0.8f, Role.Defend => 0.8f, Role.Intercept => 1.2f, Role.Rally => 0.3f, Role.Raid => 0.3f, Role.AttackNest => 0.1f, Role.StopPush => 2.5f, _ => 1f },
         _ => 1f,
     };
 
@@ -63,16 +75,20 @@ public static class AntBrain
         Role best = Role.Rally;
         float bestScore = float.NegativeInfinity;
         float currentScore = float.NegativeInfinity;
-        var parts = new List<string>();
+        IReadOnlyList<Role> actions = Actions(ant.Type);
+        var scored = new List<(Role Action, float Score)>(actions.Count);
 
-        foreach (Role action in Actions(ant.Type))
+        foreach (Role action in actions)
         {
             float score = Score(action, context) * (followsStance ? StanceBias(stance, action) : 1f);
 
-            // Re-scouting is a standing job: information shouldn't wait for the right stance, so it isn't scaled.
+            // Re-scouting and keeping watch are standing jobs: information shouldn't wait for the right stance,
+            // so they aren't scaled.
             if (action == Role.Explore)
                 score += RescoutScore(context);
-            parts.Add($"{Name(action)} {score:0.00}");
+            if (action == Role.Watch)
+                score = WatchScore(context);
+            scored.Add((action, score));
             if (action == ant.Order.Role)
                 currentScore = score;
             if (score > bestScore)
@@ -82,36 +98,53 @@ public static class AntBrain
             }
         }
 
-        if (bestScore < IdleScore)
+        // Nothing worth doing: wait at home (not at the forward rally point).
+        bool idle = bestScore < IdleScore;
+        if (idle)
             best = Role.Rally;
 
-        ant.Thought = $"{Name(best)}: {string.Join(", ", parts)}";
-        if (best == ant.Order.Role)
+        ant.SetDecision(best, scored);
+        RoleOrder order = OrderFor(best, ant, sim, idle);
+        if (order == ant.Order)
             return;
 
         // Hysteresis (Millington §6.4.2): don't flip for a small gain, and hold a new choice for a while.
+        // Running away is the exception: it can't wait out the hold. Switching between waiting at home and
+        // waiting at the rally point is the same action, so it needs no margin.
         bool holding = sim.Tick - ant.OrderChangedTick < sim.Settings.AntHoldSeconds * sim.Settings.TicksPerSecond;
-        float margin = holding ? UrgentMargin : SwitchMargin;
-        if (bestScore < currentScore + margin)
+        float margin = holding && best != Role.Flee ? UrgentMargin : SwitchMargin;
+        if (best != ant.Order.Role && bestScore < currentScore + margin)
             return;
 
-        if (sim.GiveOrder(ant.Team, ant.Id, OrderFor(best, ant, sim), ant.Thought))
+        string reason = sim.HasRoleChangedListeners ? ant.Thought : null;
+        if (sim.GiveOrder(ant.Team, ant.Id, order, reason))
+        {
             ant.OrderChangedTick = sim.Tick;
+            if (best == Role.Watch)
+                context.Board.ClaimWatcher(ant.Id);
+        }
     }
 
-    private static RoleOrder OrderFor(Role action, Ant ant, Simulation sim) => action switch
+    private static RoleOrder OrderFor(Role action, Ant ant, Simulation sim, bool idle)
     {
-        Role.Rally => RoleOrder.Rally(sim.Blackboard(ant.Team).RallyPoint),
-        _ => new RoleOrder(action),
-    };
+        Blackboard board = sim.Blackboard(ant.Team);
+        return action switch
+        {
+            Role.Rally => RoleOrder.Rally(idle ? board.HomePoint : board.RallyPoint),
+            _ => new RoleOrder(action),
+        };
+    }
 
-    private static string Name(Role action) => action switch
+    // The short name used in an ant's reasoning and in the inspector.
+    public static string ActionName(Role action) => action switch
     {
         Role.Defend => "guard",
         Role.Protect => "protect gatherers",
         Role.Intercept => "fight",
         Role.Rally => "join group",
         Role.AttackNest => "attack nest",
+        Role.StopPush => "stop push",
+        Role.Watch => "keep watch",
         _ => action.ToString().ToLower(),
     };
 
@@ -123,8 +156,10 @@ public static class AntBrain
         // Gathering needs known food, and is less appealing when we're outmatched nearby.
         Role.Gather => c.Board.KnownFood > 0 ? 0.6f * (0.4f + 0.6f * c.Odds) : 0f,
 
-        // Run home when outmatched, more so when hurt. Fighters are braver, except the Autonomous ant.
-        Role.Flee => (1f - c.Odds) * (0.6f + 0.6f * (1f - c.HpFraction)) * (c.Fights && c.Ant.Type != AntType.Autonomous ? 0.5f : 1f),
+        // Run home when outmatched, more so when hurt. Fighters are braver, except the Autonomous ant and the
+        // Flyer (fragile and fast, it lives by getting away).
+        Role.Flee => (1f - c.Odds) * (0.6f + 0.6f * (1f - c.HpFraction))
+                     * (c.Fights && c.Ant.Type is not (AntType.Autonomous or AntType.Flyer) ? 0.5f : 1f),
 
         // Guarding grows with the number of enemy attackers at our nest, and when the enemy army looks stronger
         // than ours. Ants that can gather start lower, so with no threat they keep gathering even in Defend.
@@ -139,10 +174,23 @@ public static class AntBrain
 
         Role.Rally => c.Ant.Type == AntType.Breaker ? 0.5f : 0.4f,
 
-        // Raiding needs a known target: enemy gatherers, or at least known food near their nest.
-        Role.Raid => c.Board.EnemyGatherers.Count > 0 ? 0.5f : c.Board.KnownFood > 0 && c.Board.EnemyNestKnown ? 0.25f : 0f,
+        // Raiding needs a known target: enemy gatherers, or at least known food near their nest. Flyers
+        // back off when outmatched where they are.
+        Role.Raid => (c.Board.EnemyGatherers.Count > 0 ? 0.5f : c.Board.KnownFood > 0 && c.Board.EnemyNestKnown ? 0.25f : 0f)
+                     * FlyerCaution(c),
 
-        Role.AttackNest => c.Board.EnemyNestKnown ? (c.Ant.Type == AntType.Breaker ? 0.35f : 0.3f) : 0f,
+        // When our Breakers are pushing, non-Breaker attackers escort them (higher base score keeps them
+        // with the push during Assault rather than chasing stray enemies).
+        // A Breaker only sets off from the strike group at the rally point, never alone from wherever it is.
+        Role.AttackNest => !c.Board.EnemyNestKnown ? 0f
+            : c.Ant.Type == AntType.Breaker ? (c.InStrikeGroup ? 0.35f : 0f)
+            : c.Board.OurPushBreakers > 0 ? 0.55f : 0.3f,
+
+        // Meet an enemy push, more urgently the closer it is to our nest, and much more for ants already near
+        // it. Ants far from it keep the plain score.
+        Role.StopPush => c.Board.PushBreakers > 0
+            ? 0.35f * (0.5f + 0.5f * c.Board.PushCloseness) * (1f + c.NearBoost * c.PushProximity)
+            : 0f,
 
         _ => 0f,
     };
@@ -162,19 +210,38 @@ public static class AntBrain
         return c.Stats.Flies ? 1.1f : 1f;
     }
 
+    // One lookout on the route between the nests during quiet stances. Scores below Raid (0.5+), Fight (0.7+),
+    // Assault (0.6+), and active Defend (0.6+), so Flyers and Soldiers actually raid/fight/push when called
+    // instead of staying pinned at the midpoint.
+    private static float WatchScore(Context c)
+    {
+        bool mine = c.Ant.Order.Role == Role.Watch;
+        if (mine ? c.Board.WatcherId != c.Ant.Id : !c.Board.WatchNeeded)
+            return 0f;
+        float score = c.Stats.Flies ? 0.48f : c.Board.MyFlyers == 0 ? 0.45f : 0f;
+        return score * MathF.Min(1f, c.Odds / 0.5f);
+    }
+
     // Fight when an enemy we can hit is in sight. Soldiers are keenest. The Autonomous ant won't take a
-    // fight it would lose, unless it can finish off a weak enemy.
+    // fight it would lose, unless it can finish off a weak enemy. A Bomber only sees prey worth its blast
+    // (see Combat.BestTarget), and is as keen as a Soldier on it.
     private static float FightScore(Context c)
     {
         if (c.Prey == null)
             return 0f;
+        if (c.Stats.Explodes)
+            return 0.9f;
 
         float keenness = c.Ant.Type == AntType.Soldier ? 0.9f : 0.7f;
         if (c.Ant.Type == AntType.Autonomous && c.Odds < 0.45f && c.Prey.Hp > c.Stats.AntDamage)
             return 0.1f;
 
-        return keenness;
+        return keenness * FlyerCaution(c);
     }
+
+    // Flyers take fights and raids in proportion to their odds: full keenness at even odds or better,
+    // less when outmatched, so running away can win. Other types: 1.
+    private static float FlyerCaution(Context c) => c.Stats.Flies ? MathF.Min(1f, c.Odds / 0.5f) : 1f;
 
     /// <summary>What one ant considers, worked out once per decision.</summary>
     private readonly struct Context
@@ -192,8 +259,17 @@ public static class AntBrain
         // Our fighting strength nearby as a share of all fighting strength nearby. 1 with no enemies near.
         public readonly float Odds;
 
-        // The nearest enemy in sight that this ant can attack.
+        // The enemy in sight this ant most wants to attack: the nearest, but Breakers first, and for a flyer,
+        // ants that can't shoot back first (see Combat.TargetPriority).
         public readonly Ant Prey;
+
+        // How near this ant is to a known enemy push: 1 at its centre, 0 at StopPushReach or farther (and with
+        // no push). NearBoost: how much that raises the Stop push score.
+        public readonly float PushProximity;
+        public readonly float NearBoost;
+
+        // Within StrikeGroupRadius of the rally point.
+        public readonly bool InStrikeGroup;
 
         public Context(Ant ant, Simulation sim)
         {
@@ -206,13 +282,19 @@ public static class AntBrain
             MaxRescouts = sim.Settings.MaxRescouts;
             CanHitFlyers = Fights && sim.Settings.IsRanged(ant.Type);
             ProtectAllowed = sim.Settings.ProtectAction;
+            NearBoost = sim.Settings.StopPushNearBoost;
+            InStrikeGroup = ant.PreviousPosition.DistanceTo(Board.RallyPoint) <= sim.Settings.StrikeGroupRadius;
+            PushProximity = Board.PushBreakers > 0
+                ? Math.Clamp(1f - ant.PreviousPosition.DistanceTo(Board.PushCenter) / sim.Settings.StopPushReach, 0f, 1f)
+                : 0f;
 
-            const float nearby = 6f;
+            // Flyers judge their odds over a wider area, since they move fast and get shot from range.
+            float nearby = Stats.Flies ? 8f : 6f;
             ColonyKnowledge knowledge = sim.Knowledge(ant.Team);
             // Our strength against ground enemies (every fighter) and against flyers (only ranged ants),
             // and their strength split the same way.
             float oursAll = 0f, oursRanged = 0f, theirsGround = 0f, theirsFlying = 0f;
-            float preyDistance = float.MaxValue;
+            float preyPriority = float.MaxValue;
             Ant prey = null;
             bool flies = Stats.Flies;
 
@@ -248,10 +330,15 @@ public static class AntBrain
                         theirsGround += power;
                 }
 
-                if (distance <= Stats.Sight && distance < preyDistance - Simulation.TieTolerance && sim.CanAttack(ant, other))
+                if (distance <= Stats.Sight && sim.CanAttack(ant, other)
+                    && (!Stats.Explodes || Combat.WorthBlasting(sim, ant, other)))
                 {
-                    prey = other;
-                    preyDistance = distance;
+                    float priority = Combat.TargetPriority(sim, ant, other, distance);
+                    if (priority < preyPriority - Simulation.TieTolerance)
+                    {
+                        prey = other;
+                        preyPriority = priority;
+                    }
                 }
             }
 

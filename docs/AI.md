@@ -35,6 +35,9 @@ Worked out once per tick from what the colony knows (Millington §5.9). Army siz
 | Enemy at their nest | Value of enemy ants (not workers) we see or remember near their nest |
 | Recent enemy army, recent enemy at their nest | The largest of those two values in the last 60 s. The colony forgets single ants after 30 s, but remembers how big the enemy's forces were for longer |
 | Danger | Recent enemy army ÷ our army (every ant but Workers). Above 1, they look stronger than us. **Danger level** turns it into 0 to 1: 0 when we're at least as strong, 1 when they're twice as strong or more |
+| Home danger | Enemy ants (not workers) seen in the last 10 s inside our guard area or up to 8 cells outside it (and not at their own base), divided by our army (0 to 1) |
+| Our push / Enemy push | Our pushing Breakers (and their center), and enemy Breakers seen outside their own base in the last 10 s (center, escorted value, and closeness 0–1 to our nest) |
+| Forward rally / Watch point | A walkable point between the nests, 8 cells outside the enemy's guard area (at most halfway). Used for Amass/Assault staging and for a single lookout |
 | Since the enemy nest was seen | Seconds since any of our ants last had the enemy nest in sight |
 | Re-scout needed | The enemy nest is known but hasn't been seen for over 60 s, so what we know about their army is out of date |
 | Explorers | Our ants exploring right now |
@@ -53,17 +56,21 @@ Each ant rethinks every 0.5 s, spread across ticks so they don't all think at on
 
 ### What each type can do
 
-| Action | Worker | Generalist | Soldier | Autonomous | Flyer | Breaker |
-|---|---|---|---|---|---|---|
-| Explore | ✓ | ✓ | | ✓ | ✓ | |
-| Gather | ✓ | ✓ | | ✓ | | |
-| Flee home | ✓ | ✓ | | ✓ | ✓ | |
-| Guard the nest | | ✓ | ✓ | ✓ | | |
-| Protect gatherers | | ✓ | ✓ | ✓ | ✓ | |
-| Fight | | ✓ | ✓ | ✓ | ✓ | |
-| Join the group | | ✓ | ✓ | ✓ | | ✓ |
-| Raid | | | ✓ | | ✓ | |
-| Attack the nest | | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Action | Worker | Generalist | Soldier | Autonomous | Flyer | Breaker | Bomber |
+|---|---|---|---|---|---|---|---|
+| Explore | ✓ | ✓ | | ✓ | ✓ | | |
+| Gather | ✓ | ✓ | | ✓ | | | |
+| Flee home | ✓ | ✓ | | ✓ | ✓ | | ✓ |
+| Guard the nest | | ✓ | ✓ | ✓ | | | ✓ |
+| Protect gatherers | | ✓ | ✓ | ✓ | ✓ | | |
+| Fight | | ✓ | ✓ | ✓ | ✓ | | ✓ |
+| Join the group | | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Raid | | | ✓ | | ✓ | | |
+| Attack the nest | | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Stop push | | ✓ | ✓ | ✓ | ✓ | | ✓ |
+
+A Bomber only sees prey whose blast would catch at least its own cost in visible enemy ground ants, and then Fight scores 0.9 (see [ANTS.md](ANTS.md#bomber)).
+| Keep watch | | ✓ | ✓ | ✓ | ✓ | |
 
 ### Scores before the stance
 
@@ -72,14 +79,16 @@ Each ant rethinks every 0.5 s, spread across ticks so they don't all think at on
 | Action | Score | Curve |
 |---|---|---|
 | Explore | 0.5 × √(share of the map unexplored), +0.35 while the enemy nest is unknown, +0.3 while we know no food. **Plus a re-scout score** of 1.0 (1.1 for Flyers) while a re-scout is needed and fewer than 2 other ants are exploring. The re-scout part isn't scaled by the stance, so it happens in any stance | square root |
-| Gather | 0.6 × (0.4 + 0.6 × odds), if we know any food | linear |
-| Flee home | (1 − odds) × (0.6 + 0.6 × share of HP lost). Halved for fighters, but not for Autonomous ants | linear |
+| Gather | 0.6 × (0.4 + 0.6 × odds), if we know any food (piles within 8 cells of a recently raided spot get a detour penalty) | linear |
+| Flee home | (1 − odds) × (0.6 + 0.6 × share of HP lost). Halved for ground fighters, except Autonomous ants | linear |
 | Guard | 0.3 for Soldiers, 0.15 for ants that can gather + 0.6 × (enemy attackers at our nest ÷ 3, at most 1) + 0.3 × danger level. The lower start means Generalists keep gathering, even in Defend, until there's an attacker at the nest or the enemy looks stronger | linear |
 | Protect gatherers *(off by default)* | Raid level × 0.8 for ants that can hit flyers, × 0.5 for others. The ant goes to the raided spot and fights enemies within 8 cells of it | linear |
-| Fight | 0.9 for Soldiers, 0.7 for others, if an enemy it can hit is in sight. Autonomous ants: 0.1 if odds are under 0.45, unless one hit would kill the enemy | step |
+| Fight | 0.9 for Soldiers, 0.7 for others, if an enemy it can hit is in sight (scaled by odds for Flyers). Autonomous ants: 0.1 if odds are under 0.45, unless one hit would kill the enemy | step |
 | Join the group | 0.5 for Breakers, 0.4 for others | constant |
-| Raid | 0.5 if we know enemy gatherers, 0.25 if we only know food and the enemy nest | step |
-| Attack the nest | 0.35 for Breakers, 0.3 for others, once the enemy nest is known | step |
+| Raid | 0.5 if we know enemy gatherers, 0.25 if we only know food and the enemy nest (scaled by odds for Flyers) | step |
+| Attack the nest | 0.35 for Breakers in the strike group at the rally point (0 elsewhere, so a Breaker never sets off alone), 0.55 for others while our Breakers are pushing (each escorting one Breaker to the nest and staying there), 0.3 otherwise, once the enemy nest is known | step |
+| Stop push | 0.35 × (0.5 + 0.5 × closeness) × (1 + 1.5 × proximity), while an enemy Breaker push is seen outside their base | linear |
+| Keep watch | 0.48 for Flyers, 0.45 for ground fighters when we have no Flyers, scaled by odds (not scaled by stance; one lookout only, yielding to Raid, Fight, Assault and active Defend) | linear |
 
 ### Stance multipliers
 
@@ -87,12 +96,13 @@ Not listed means ×1. Autonomous ants ignore the stance.
 
 | Stance | Boosts | Damps |
 |---|---|---|
-| Explore | Explore ×2 | Guard ×0.8, Protect ×0.8, Join ×0.5, Raid ×0.5, Attack ×0.2 |
-| Expand | Gather ×1.5, Protect ×1.5 | Explore ×0.8, Join ×0.5, Raid ×0.6, Attack ×0.2 |
-| Defend | Guard ×2, Protect ×1.5, Fight ×1.2 | Explore ×0.3, Join ×0.3, Raid ×0.3, Attack ×0.1 |
-| Amass | Join ×2 | Explore ×0.5, Guard ×0.8, Protect ×0.8, Raid ×0.5, Attack ×0.2 |
-| Raid | Raid ×2 | Explore ×0.6, Guard ×0.8, Join ×0.5, Attack ×0.3 |
-| Assault | Attack ×2, Fight ×1.2 | Explore ×0.4, Gather ×0.8, Guard ×0.6, Protect ×0.6, Join ×0.6, Raid ×0.6 |
+| Explore | Explore ×2 | Guard ×0.8, Protect ×0.8, Stop push ×0.6, Join ×0.5, Raid ×0.5, Attack ×0.2 |
+| Expand | Gather ×1.5, Protect ×1.5 | Explore ×0.8, Raid ×0.6, Join ×0.5, Attack ×0.2 |
+| Defend | Guard ×2, Protect ×1.5, Fight ×1.2, Stop push ×1.2 | Explore ×0.3, Join ×0.3, Raid ×0.3, Attack ×0.1 |
+| Amass | Join ×2 | Guard ×0.8, Protect ×0.8, Explore ×0.5, Raid ×0.5, Attack ×0.2 |
+| Raid | Raid ×2 | Guard ×0.8, Explore ×0.6, Stop push ×0.6, Join ×0.5, Attack ×0.3 |
+| Assault | Attack ×2, Fight ×1.2 | Gather ×0.8, Guard ×0.6, Protect ×0.6, Join ×0.6, Raid ×0.6, Explore ×0.4, Stop push ×0.3 |
+| Intercept | Stop push ×2.5, Fight ×1.2 | Guard ×0.8, Protect ×0.8, Gather ×0.6, Explore ×0.3, Join ×0.3, Raid ×0.3, Attack ×0.1 |
 
 ### Rules around the choice
 
@@ -126,10 +136,11 @@ Otherwise, the commander works in **rounds**. A round is the stretch of play dur
 | Stance | Round length |
 |---|---|
 | Explore | 20 s, or earlier once Explore stops being allowed (see below) |
-| Assault | 45 s, or earlier once our Breakers are all dead |
+| Assault | 45 s, or earlier once our Breakers are all dead or the push is over (every Breaker that set off has died), so no new Breakers follow it one at a time |
+| Intercept | 20 s, or earlier once the enemy push is no longer seen |
 | Everything else | 20 s |
 
-No round ends before 10 s. Every match starts with an Explore round.
+No round ends before 10 s (except when a new enemy push appears mid-round after 5 s, triggering an early re-pick so Intercept can be chosen). Every match starts with an Explore round, which is not judged so Explore doesn't start with an inflated weight.
 
 ### Which stances are allowed
 
@@ -143,18 +154,19 @@ The commander only picks from stances that make sense right now:
 | Amass | The enemy nest is known |
 | Raid | The enemy nest is known, or we know enemy gatherers |
 | Assault | The enemy nest is known **and was seen in the last 60 s** (no attacking blind), we have at least one Breaker, and our army (every ant but Workers) is worth at least as much as the most enemy ants seen near their nest in the last 60 s |
+| Intercept | Enemy Breakers have been seen outside their own guard area in the last 10 s |
 
 ### Picking (dynamic scripting with a situation factor)
 
-Each stance has a **weight**, starting at 100. The commander draws one of the allowed stances at random, with chances in proportion to **weight × situation factor** (roulette wheel). The weights are what it learns (Spronck et al., "Adaptive game AI with dynamic scripting", *Machine Learning* 63, 2006). The situation factor reacts to the current danger level d:
+Each stance has a **weight**, starting at 100. The commander draws one of the allowed stances at random, with chances in proportion to **weight × situation factor** (roulette wheel). The weights are what it learns (Spronck et al., "Adaptive game AI with dynamic scripting", *Machine Learning* 63, 2006). The situation factor reacts to home danger h, danger level d, staged Breakers, and enemy push closeness c:
 
 | Stance | Situation factor |
 |---|---|
-| Defend | 1 + 2d |
+| Defend | 1 + 2h |
 | Expand, Raid | 1 ÷ (1 + 2d) |
+| Assault | 2.5 with ≥ 2 Breakers at the rally point, 1.5 with 1, else 1 |
+| Intercept | 3 + 3c |
 | Others | 1 |
-
-So when the enemy looks twice as strong as us (d = 1), Defend is three times as likely as its weight alone says, and Expand and Raid a third as likely. When we're at least as strong (d = 0), only the learned weights matter.
 
 ### Scoring a round
 
@@ -165,7 +177,7 @@ At the end of a round the commander adds up its **gain**, in food:
 > \+ 0.5 × (food delivered − usual income)
 > \+ (Explore rounds only) 4 per new pile found + 15 for finding the enemy nest + 5 for seeing the enemy nest again after a re-scout
 
-**Usual income** is what the colony would have delivered anyway: its average delivery rate so far in the match × the round's length. Without it, every stance got credit for food that the gatherers would have brought in regardless. Discoveries only count for Explore rounds, so other stances don't get credit for things scouts happened to find.
+**Usual income** is what the colony would have delivered anyway: its recent delivery rate over the last 60 s × the round's length. Using a rolling window avoids letting mid/late-game rounds automatically beat the slow opening average. Discoveries only count for Explore rounds, and the forced opening Explore round (round 1) does not update weights.
 
 A logistic curve turns the gain into a **fitness** between 0 and 1:
 
@@ -180,17 +192,17 @@ The **break-even** fitness is 0.5:
 - Above it: the weight goes up by 60 × (fitness − 0.5) / 0.5.
 - Below it: the weight goes down by 60 × (0.5 − fitness) / 0.5.
 
-Weights stay between 10 and 400. The other five stances share the opposite change, so the total stays the same. That's Spronck's redistribution.
+Weights stay between 10 and 400. The other stances share the opposite change, so the total stays balanced. That's Spronck's redistribution.
 
-An Assault is only possible after an Amass, so **the Amass just before an Assault gets the Assault's fitness too**. Otherwise the Amass would never get credit for setting it up.
+An Assault is set up by Amass, so **if Amass ran within the last two rounds before an Assault, Amass shares the Assault's fitness too**. Otherwise Amass would rarely get credit for staging the strike group.
 
-**Example.** A Raid round kills two enemy workers (6 food), loses nothing, and delivers 8 food when the usual income would have been 6. Gain = 6 + 0.5 × (8 − 6) = 7. Fitness = 1 / (1 + e^(−7/15)) = 0.61. Raid's weight goes up by 60 × 0.11 / 0.5 = 14, and each of the other five goes down by about 3.
+**Example.** A Raid round kills an enemy soldier (6 food), loses nothing, and delivers 8 food when the usual income would have been 6. Gain = 6 + 0.5 × (8 − 6) = 7. Fitness = 1 / (1 + e^(−7/15)) = 0.61. Raid's weight goes up by 60 × 0.11 / 0.5 = 14, and the other stances share −14.
 
 **Learning off** (for the experiments): the weights stay at 100, so the commander picks uniformly among the allowed stances.
 
 ## Commander: what to build
 
-One ant in the queue at a time. If the winner costs more than we have, the commander saves up for it. Nothing is built at the 50-ant cap.
+One ant in the queue at a time. If the winner costs more than we have, the commander saves up for it. Nothing is built at the 50-ant cap. **No Breakers are built while our push is underway**: they would follow it alone. Building them resumes once the push is over.
 
 - **Emergency first (dual utility):** if enemy attackers at our nest are worth more than our fighters there, build a Soldier.
 - **Otherwise, score every type and build the highest.** Ties go to the cheaper ant. Counts include ants already in the queue.
@@ -202,6 +214,7 @@ One ant in the queue at a time. If the winner costs more than we have, the comma
 | Soldier | 0.25 + 0.5 × army gap + 0.4 × anti-air gap + 0.2 × danger level, + 0.3 × raid level when the raid boost is on (off by default) | linear |
 | Flyer | 0.15 + 0.45 × raid targets × (1 − 0.7 × enemy anti-air) | linear |
 | Breaker | 0.3 once the enemy nest is known (0.1 before) + 0.4 × Breakers missing + 0.3 × share of the enemy nest's HP gone − 0.05 per Breaker over 4 | linear |
+| Bomber | (0.1 + 0.5 × push level + 0.3 × massed) × (1 − 0.7 × enemy flyers) − 0.08 per Bomber over 3 | linear |
 
 Where:
 - **economy need** = (10 − our Workers) ÷ 10, between 0 and 1. It used to aim for 6 "gatherers" with Generalists counting half, which left the economy about half the size of a scripted opponent's
@@ -210,16 +223,20 @@ Where:
 - **raid targets** = known enemy gatherers ÷ 4, at most 1
 - **enemy anti-air** = known enemy Soldiers, Autonomous ants and Flyers ÷ 4, at most 1
 - **Breakers missing** = (3 − our Breakers) ÷ 3, between 0 and 1, and 0 until the enemy nest is known. Without it the commander almost never built Breakers, so it could never Assault
+- **push level** = 0.5 + 0.5 × push closeness while an enemy push is known, else 0
+- **massed** = the most enemy ants (in food) seen near their nest recently ÷ 40, at most 1: what an Assault would walk into
+- **enemy flyers** = known enemy Flyers ÷ 4, at most 1 (a blast can't touch them)
 
 **Stance bonus:** +0.3 to the type the stance needs most:
 
 | Stance | Favoured type |
 |---|---|
-| Explore | Generalist |
+| Explore | Worker |
 | Expand | Worker |
 | Defend | Soldier |
 | Amass | Breaker |
 | Raid | Flyer |
+| Intercept | Soldier |
 | Assault | Breaker |
 
 The **Autonomous variant** builds Autonomous ants wherever it would build Generalists.
@@ -228,13 +245,14 @@ The **Autonomous variant** builds Autonomous ants wherever it would build Genera
 
 | Type | Score |
 |---|---|
-| Worker | 0.8 × √(10/10) = 0.80 |
-| Generalist | 0.35 + 0.25 × 1 + 0.3 (stance) = **0.90** |
+| Worker | 0.8 × √(10/10) + 0.3 (stance) = **1.10** |
+| Generalist | 0.35 + 0.25 × 1 = 0.60 |
 | Soldier | 0.25 |
 | Flyer | 0.15 |
 | Breaker | 0.10 |
+| Bomber | 0.10 |
 
-It builds a Generalist. Once the stance moves to Expand, the Worker gets the +0.3 instead (1.10), so Workers follow.
+It builds Workers. Explore used to favour Generalists instead (0.90 against 0.80), so the commander spent its starting food on Generalists and only began its economy once the first round ended. By 60 s it had delivered about half as much food as the scripted opponents, which buy all their Workers in the first few seconds. The starting Generalists do the scouting anyway.
 
 ## Experiment switches
 

@@ -128,9 +128,10 @@ public static class MapValidator
             List<Vector2I> nest = map.Nests[team];
             int width = nest.Max(c => c.X) - nest.Min(c => c.X) + 1;
             int height = nest.Max(c => c.Y) - nest.Min(c => c.Y) + 1;
-            if (nest.Count != 4 || width != 2 || height != 2)
+            int size = AntFarmer.Gen.MapGenerator.NestSize;
+            if (nest.Count != size * size || width != size || height != size)
             {
-                report.Add("nests", $"{team} nest is {nest.Count} cells in a {width}x{height} area, expected a 2x2 block");
+                report.Add("nests", $"{team} nest is {nest.Count} cells in a {width}x{height} area, expected a {size}x{size} block");
                 ok = false;
             }
         }

@@ -6,7 +6,7 @@ internal static class MapValidation
 {
     private static readonly string[] RuleColumns =
     [
-        "valid_characters_and_rows", "rock_border", "nests_are_2x2_and_far_enough", "no_rock_near_nests",
+        "valid_characters_and_rows", "rock_border", "nests_are_3x3_and_far_enough", "no_rock_near_nests",
         "nests_reach_each_other_and_food", "food_access_fair_within_20_percent", "food_count_and_nest_spacing",
         "open_ground_connected_90_percent", "dimensions_in_range",
     ];
@@ -160,7 +160,7 @@ internal static class MapValidation
             : double.NaN;
         report.Set("actual_nest_distance", nestDistance);
         report.Set("min_nest_distance_delta", double.IsNaN(nestDistance) ? null : nestDistance - parameters.MinNestDistance);
-        report.Rule("nests_are_2x2_and_far_enough",
+        report.Rule("nests_are_3x3_and_far_enough",
             redNestValid && blueNestValid && nestDistance >= parameters.MinNestDistance);
 
         bool noRockNearNests = redNestValid && blueNestValid &&
@@ -324,10 +324,11 @@ internal static class MapValidation
     private static bool TryGetNest(List<Point> nest, out Point origin)
     {
         origin = default;
-        if (nest.Count != 4) return false;
+        int size = MapGenerator.NestSize;
+        if (nest.Count != size * size) return false;
         int x = nest.Min(point => point.X);
         int y = nest.Min(point => point.Y);
-        if (nest.Any(point => point.X < x || point.X > x + 1 || point.Y < y || point.Y > y + 1))
+        if (nest.Any(point => point.X < x || point.X > x + size - 1 || point.Y < y || point.Y > y + size - 1))
             return false;
         origin = new Point(x, y);
         return true;

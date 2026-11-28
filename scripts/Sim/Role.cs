@@ -13,6 +13,8 @@ public enum Role
     Flee,       // run home without fighting
     Raid,       // hunt enemy gatherers
     Protect,    // guard our gatherers where they're being raided
+    StopPush,   // go and meet an enemy push (breakers outside their base) before it reaches our nest
+    Watch,      // stand lookout on the route between the nests, to see pushes early
 }
 
 /// <summary>A role plus an optional target. Null targets are picked by the behavior.</summary>

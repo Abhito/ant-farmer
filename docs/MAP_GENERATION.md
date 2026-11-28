@@ -77,7 +77,7 @@ The validity checker tests all of these.
 |---|---|
 | Only `# . 1-9 F R B`, all rows the same length | The loader rejects anything else |
 | Rock border all the way around | Keeps ants on the map |
-| One red and one blue nest, each a 2×2 block, at least `MinNestDistance` apart | Ants spawn on the nest cells |
+| One red and one blue nest, each a 3×3 block, at least `MinNestDistance` apart | Ants spawn on the nest cells |
 | No rock within 2 cells of a nest | Ants crowd around the nest |
 | Both nests can reach each other and every food pile | No dead piles, no sealed-in side |
 | Each nest's food access is within 20% of the other's | Keeps it fair, since maps aren't mirrored |
@@ -112,7 +112,7 @@ A suggested pipeline. Section numbers are from Millington, *AI for Games* 3rd ed
      - [*Procedural Content Generation in Games*, Ch. 3 §3.4](https://www.pcgbook.com/chapter03.pdf), a free textbook chapter that's good to cite
 3. **Hills.** Add round bumps to flat ground, then round and clamp heights to 0-9 (§8.3.1, p. 688).
 4. **Food.** Spread piles out with Poisson disk sampling (§8.1.4, p. 676). Use `FoodBias` to lean them toward or away from nests.
-5. **Nests.** Try several pairs of 2×2 spots and keep the fairest one. Presets can place nests differently: far apart, close rivals, one on high ground.
+5. **Nests.** Try several pairs of 3×3 spots and keep the fairest one. Presets can place nests differently: far apart, close rivals, one on high ground.
 6. **Repair** (only if `repair` is true). Fill small cut-off pockets with rock, dig corridors to anything unreachable, clear rock around nests, then recheck fairness.
 7. **Write** the map text with the header lines.
 
