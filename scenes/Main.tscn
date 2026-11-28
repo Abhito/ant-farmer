@@ -4,13 +4,15 @@
 [ext_resource type="Script" uid="uid://cejk2k4xv1y6t" path="res://scripts/View/MapView.cs" id="2_mapview"]
 [ext_resource type="Script" uid="uid://cavq8vdlk3jq8" path="res://scripts/View/AntView.cs" id="3_antview"]
 [ext_resource type="Script" uid="uid://vrlbujm3o0ju" path="res://scripts/View/Hud.cs" id="4_hud"]
+[ext_resource type="Script" path="res://scripts/View/FogView.cs" id="5_fogview"]
 
 [node name="Main" type="Node2D" unique_id=1880396027]
 
-[node name="GameRunner" type="Node" parent="." unique_id=233794383 node_paths=PackedStringArray("MapView", "AntView", "Hud", "Camera")]
+[node name="GameRunner" type="Node" parent="." unique_id=233794383 node_paths=PackedStringArray("MapView", "AntView", "FogView", "Hud", "Camera")]
 script = ExtResource("1_runner")
 MapView = NodePath("../MapView")
 AntView = NodePath("../AntView")
+FogView = NodePath("../FogView")
 Hud = NodePath("../Hud")
 Camera = NodePath("../Camera2D")
 MapPath = "res://maps/arena_large.txt"
@@ -21,6 +23,10 @@ script = ExtResource("2_mapview")
 
 [node name="AntView" type="Node2D" parent="." unique_id=1804820372 node_paths=PackedStringArray("MapView")]
 script = ExtResource("3_antview")
+MapView = NodePath("../MapView")
+
+[node name="FogView" type="Node2D" parent="." node_paths=PackedStringArray("MapView")]
+script = ExtResource("5_fogview")
 MapView = NodePath("../MapView")
 
 [node name="Camera2D" type="Camera2D" parent="." unique_id=1914087978]

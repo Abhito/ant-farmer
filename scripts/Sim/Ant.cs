@@ -23,6 +23,17 @@ public class Ant
 
     public Ant ChaseTarget { get; set; }
 
+    // Where this ant is scouting to, if it's exploring.
+    public Vector2I? ExploreTarget { get; set; }
+
+    // Its own AI's last reasoning, for logs and the debug view.
+    public string Thought { get; set; } = "";
+
+    public int OrderChangedTick { get; set; } = -1000;
+
+    // The tick it died, or -1 while alive.
+    public int DiedTick { get; set; } = -1;
+
     public int BiteCooldownLeft { get; set; }
     public int Kills { get; set; }
 
@@ -71,6 +82,7 @@ public class Ant
 
         Order = order;
         ChaseTarget = null;
+        ExploreTarget = null;
 
         if (!CarryingFood)
             TargetFood = null;

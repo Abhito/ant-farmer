@@ -25,6 +25,6 @@ public static class DefendBehavior
         if (target != null)
             Combat.ChaseAndBite(ant, target, sim);
         else
-            ant.GoTo(post, sim.Pathfinder);
+            ant.GoTo(post, sim.PathfinderFor(ant));
     }
 }

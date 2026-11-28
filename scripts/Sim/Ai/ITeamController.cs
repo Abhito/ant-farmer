@@ -7,13 +7,18 @@ public readonly record struct AntCommand(int AntId, RoleOrder Order, string Reas
 
 public readonly record struct BuildRequest(AntType Type, string Reason = null);
 
-/// <summary>What a team's AI decided this turn: orders for its ants, and ants to add to the build queue.</summary>
+/// <summary>What a team's AI decided this turn: orders for its ants or a stance, and ants to add to the build queue.</summary>
 public class TeamOrders
 {
     public List<AntCommand> Commands { get; } = new();
 
     // Requests the team can't pay for, or that would go over the cap, are skipped.
     public List<BuildRequest> Builds { get; } = new();
+
+    // Set to steer the colony by stance. Once a side has set a stance, its ants choose their own actions
+    // and per-ant Commands are ignored. The reason is only used for logging.
+    public Stance? Stance { get; set; }
+    public string StanceReason { get; set; }
 }
 
 /// <summary>

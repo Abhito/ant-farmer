@@ -24,10 +24,25 @@ public partial class Hud : CanvasLayer
 
     public string MapName { get; set; } = "";
 
+    // The team whose fog of war is shown, if any.
+    public Team? FogTeam { get; set; }
+
+    private string Explored(Team team) => $"explored {_sim.Knowledge(team).ExploredFraction * 100f:0}%";
+
+    // The colony's stance, once its controller steers by stance.
+    private string StanceText(Team team, bool after)
+    {
+        if (!_sim.UsesAntAi(team))
+            return "";
+        string stance = _sim.Stance(team).ToString().ToUpper();
+        return after ? $"  ·  {stance}" : $"{stance}  ·  ";
+    }
+
     public void SetSimulation(Simulation sim)
     {
         EnsureBuilt();
         _sim = sim;
+        SelectedAnt = null;
         _banner.Visible = false;
     }
 
@@ -40,6 +55,7 @@ public partial class Hud : CanvasLayer
             return;
 
         BuildTopBar();
+        BuildPanels();
         BuildBanner();
     }
 
@@ -48,17 +64,21 @@ public partial class Hud : CanvasLayer
         if (_sim == null)
             return;
 
-        _redScore.Text = $"RED ({ControllerName(Team.Red)})  nest {NestHp(Team.Red)}\n" +
-                         $"{_sim.AliveCount(Team.Red)} ants  ·  {_sim.FoodBank[Team.Red]} food  ·  {Building(Team.Red)}";
-        _blueScore.Text = $"nest {NestHp(Team.Blue)}  ({ControllerName(Team.Blue)}) BLUE\n" +
-                          $"{Building(Team.Blue)}  ·  {_sim.FoodBank[Team.Blue]} food  ·  {_sim.AliveCount(Team.Blue)} ants";
+        _redScore.Text = $"RED ({ControllerName(Team.Red)})  nest {NestHp(Team.Red)}{StanceText(Team.Red, after: true)}\n" +
+                         $"{_sim.AliveCount(Team.Red)} ants  ·  {_sim.FoodBank[Team.Red]} food  ·  {Explored(Team.Red)}  ·  {Building(Team.Red)}";
+        _blueScore.Text = $"{StanceText(Team.Blue, after: false)}nest {NestHp(Team.Blue)}  ({ControllerName(Team.Blue)}) BLUE\n" +
+                          $"{Building(Team.Blue)}  ·  {Explored(Team.Blue)}  ·  {_sim.FoodBank[Team.Blue]} food  ·  {_sim.AliveCount(Team.Blue)} ants";
 
         int seconds = Mathf.CeilToInt(_sim.RemainingSeconds);
         _clock.Text = $"{seconds / 60}:{seconds % 60:00}";
 
         string paused = Paused ? "PAUSED  ·  " : "";
         string map = MapName.Length > 0 ? $"map {MapName}  ·  " : "";
-        _info.Text = $"{paused}{map}destroy the enemy nest  ·  delivered red {_sim.Deliveries[Team.Red]}, blue {_sim.Deliveries[Team.Blue]}  ·  piles of {_sim.PileSize}, regrow {_sim.RegrowSeconds:0}-{_sim.RegrowSeconds * _sim.Settings.NearNestRegrowFactor:0}s  ·  guard area {_sim.DefendLeash:0.0}  ·  seed {_sim.Settings.Seed}";
+        string fog = FogTeam is Team fogTeam ? $"{fogTeam.ToString().ToLower()}'s view" : "no fog view";
+        _info.Text = $"{paused}{map}delivered red {_sim.Deliveries[Team.Red]}, blue {_sim.Deliveries[Team.Blue]}  ·  seed {_sim.Settings.Seed}  ·  " +
+                     $"click an ant  ·  F {fog}  ·  C commanders  ·  L legend  ·  Space pause  ·  R restart";
+
+        UpdatePanels();
 
         if (_sim.IsOver && !_banner.Visible)
             ShowBanner();

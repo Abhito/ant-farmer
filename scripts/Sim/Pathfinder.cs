@@ -3,18 +3,23 @@ using Godot;
 
 namespace AntFarmer.Sim;
 
-/// <summary>Shortest paths using Godot's AStarGrid2D. Rock blocks movement and climbing costs extra.</summary>
+/// <summary>
+/// Shortest paths using Godot's AStarGrid2D. On the ground, rock blocks movement and climbing costs extra.
+/// A flying pathfinder ignores both.
+/// </summary>
 public partial class Pathfinder
 {
     public MapData Map { get; }
     public float ClimbCost { get; }
+    public bool Flying { get; }
 
     private readonly GridAStar _astar;
 
-    public Pathfinder(MapData map, float climbCost)
+    public Pathfinder(MapData map, float climbCost, bool flying = false)
     {
         Map = map;
-        ClimbCost = climbCost;
+        Flying = flying;
+        ClimbCost = flying ? 0f : climbCost;
 
         _astar = new GridAStar(this)
         {
@@ -26,13 +31,16 @@ public partial class Pathfinder
         };
         _astar.Update();
 
+        if (flying)
+            return;
+
         for (int y = 0; y < map.Height; y++)
             for (int x = 0; x < map.Width; x++)
                 if (!map[x, y].IsWalkable)
                     _astar.SetPointSolid(new Vector2I(x, y));
     }
 
-    public bool IsWalkable(Vector2I cell) => Map.InBounds(cell) && Map[cell].IsWalkable;
+    public bool IsWalkable(Vector2I cell) => Map.InBounds(cell) && (Flying || Map[cell].IsWalkable);
 
     // Ants use this for movement too.
     public float MoveCost(Vector2I from, Vector2I to) => StepCost(Map, from, to, ClimbCost);

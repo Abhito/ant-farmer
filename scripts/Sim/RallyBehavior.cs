@@ -9,6 +9,6 @@ public static class RallyBehavior
     {
         Vector2I spot = ant.Order.Post ?? sim.Map.Nests[ant.Team][0];
         if (ant.Cell != spot || !ant.Arrived)
-            ant.GoTo(spot, sim.Pathfinder);
+            ant.GoTo(spot, sim.PathfinderFor(ant));
     }
 }

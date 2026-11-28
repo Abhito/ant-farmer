@@ -5,7 +5,7 @@ using System.IO;
 using System.Linq;
 using AntFarmer.Sim;
 using AntFarmer.Sim.Ai;
-using AntFarmer.Sim.Ai.Strategy;
+using AntFarmer.Sim.Ai.Commander;
 using Godot;
 
 namespace AntFarmer.Tools;
@@ -21,9 +21,9 @@ public partial class BatchRunner : Node
     // One match to play. Index is its position in the fixed list, so any match can be re-run on its own.
     private record Job(int Index, string Run, string Variant, string Opponent, int Seed, Team StrategistSide);
 
-    private static readonly string[] Opponents = { "Baseline", "Rush", "Economy", "Turtle" };
+    private static readonly string[] Opponents = { "Baseline", "Rush", "Economy", "Turtle", "Raider" };
     private static readonly string[] AblationOpponents = { "Baseline", "Rush", "Economy" };
-    private static readonly string[] AblationVariants = { "Adaptation off", "No Raid", "No Guard" };
+    private static readonly string[] AblationVariants = { "Learning off", "Autonomous" };
 
     public override void _Ready()
     {
@@ -71,7 +71,7 @@ public partial class BatchRunner : Node
 
         for (int seed = 1001; seed <= 1015; seed++)
             foreach (Team side in sides)
-                jobs.Add(new Job(jobs.Count, "sanity", "Full", "Strategist", seed, side));
+                jobs.Add(new Job(jobs.Count, "sanity", "Full", "Commander", seed, side));
 
         return jobs;
     }
@@ -118,15 +118,9 @@ public partial class BatchRunner : Node
 
     private static ITeamController MakeStrategist(string variant) => variant switch
     {
-        "Adaptation off" => new StrategistController(new List<IStrategyRule>
-        {
-            new GuardRule { Adaptive = false },
-            new RaidRule { Adaptive = false },
-            new SpreadGatherRule(),
-        }),
-        "No Raid" => new StrategistController(new List<IStrategyRule> { new GuardRule(), new SpreadGatherRule() }),
-        "No Guard" => new StrategistController(new List<IStrategyRule> { new RaidRule(), new SpreadGatherRule() }),
-        _ => new StrategistController(),
+        "Learning off" => new CommanderController { Learning = false },
+        "Autonomous" => new CommanderController { Builder = new BuildUtility { UseAutonomous = true } },
+        _ => new CommanderController(),
     };
 
     private static ITeamController MakeOpponent(string name) => Controllers.Create(name);

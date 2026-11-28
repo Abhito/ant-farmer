@@ -3,30 +3,46 @@ using Godot;
 
 namespace AntFarmer.View;
 
-/// <summary>Draws the ants (a look per type, health bars, food dots, death marks) and each nest's health bar.</summary>
+/// <summary>
+/// Draws the ants (see AntShapes), health bars, the selected ant's highlight and sight, fading death marks,
+/// and each nest's health bar.
+/// </summary>
 public partial class AntView : Node2D
 {
     [Export] public MapView MapView { get; set; }
 
-    private static readonly Color FoodColor = new(0.35f, 0.85f, 0.30f);
-    private static readonly Color Outline = new(0f, 0f, 0f, 0.6f);
-    private static readonly Color SoldierRing = new(1f, 1f, 1f, 0.9f);
-    private static readonly Color BreakerRing = new(1f, 0.6f, 0.15f, 0.95f);
+    // Death marks fade out over this long, so long matches don't fill the map with them.
+    [Export] public float DeathMarkSeconds { get; set; } = 30f;
+
     private static readonly Color DeadColor = new(0.55f, 0.55f, 0.55f);
     private static readonly Color BarBack = new(0f, 0f, 0f, 0.7f);
     private static readonly Color BarFull = new(0.3f, 0.9f, 0.3f);
     private static readonly Color BarEmpty = new(0.95f, 0.2f, 0.15f);
+    private static readonly Color SelectedRing = new(1f, 1f, 1f, 1f);
+    private static readonly Color SightRing = new(1f, 1f, 1f, 0.25f);
 
     private Simulation _sim;
 
     // 0 to 1 between ticks, for smooth movement.
     public float TickBlend { get; set; } = 1f;
 
+    // When set, enemies of this team that it can't see aren't drawn.
+    public Team? FogTeam { get; set; }
+
+    // The ant clicked on, if any.
+    public Ant Selected { get; set; }
+
+    private bool HiddenByFog(Ant ant) =>
+        FogTeam is Team team && ant.Team != team && !_sim.Knowledge(team).IsVisible(ant);
+
     public void SetSimulation(Simulation sim)
     {
         _sim = sim;
+        Selected = null;
         QueueRedraw();
     }
+
+    public Vector2 DrawnPosition(Ant ant) => ant.PreviousPosition.Lerp(ant.Position, TickBlend);
 
     public override void _Process(double delta) => QueueRedraw();
 
@@ -40,13 +56,24 @@ public partial class AntView : Node2D
         foreach (Ant ant in _sim.Ants)
         {
             if (ant.IsDead)
-                DrawDeathMark(MapView.GridToWorld(ant.Position), tile * 0.28f, MapView.TeamColor(ant.Team));
+                DrawDeathMark(ant, tile * 0.28f);
         }
 
-        foreach (Ant ant in _sim.Ants)
+        // Flyers last, so they show above ground ants and terrain.
+        foreach (bool flyers in new[] { false, true })
         {
-            if (!ant.IsDead)
-                DrawAnt(ant, tile);
+            foreach (Ant ant in _sim.Ants)
+            {
+                if (!ant.IsDead && (ant.Type == AntType.Flyer) == flyers && !HiddenByFog(ant))
+                    DrawAnt(ant, tile);
+            }
+        }
+
+        if (Selected is { IsDead: false } selected)
+        {
+            Vector2 center = MapView.GridToWorld(DrawnPosition(selected));
+            DrawArc(center, tile * (AntShapes.Size(selected.Type) + 0.45f), 0, Mathf.Tau, 32, SelectedRing, 3f);
+            DrawArc(center, tile * _sim.Stats(selected).Sight, 0, Mathf.Tau, 64, SightRing, 2f);
         }
 
         foreach (Team team in new[] { Team.Red, Team.Blue })
@@ -55,30 +82,14 @@ public partial class AntView : Node2D
 
     private void DrawAnt(Ant ant, float tile)
     {
-        // Breakers are bigger, workers smaller.
-        float size = ant.Type switch { AntType.Breaker => 1.25f, AntType.Worker => 0.85f, _ => 1f };
-        float bodyRadius = tile * 0.28f * size;
-        float headRadius = tile * 0.16f * size;
-
-        Vector2 center = MapView.GridToWorld(ant.PreviousPosition.Lerp(ant.Position, TickBlend));
-        Vector2 headCenter = center + ant.Heading * (bodyRadius + headRadius * 0.6f);
-        Color color = MapView.TeamColor(ant.Team);
-
-        if (ant.Type == AntType.Soldier)
-            DrawArc(center, bodyRadius + 5f, 0, Mathf.Tau, 24, SoldierRing, 2.5f);
-        else if (ant.Type == AntType.Breaker)
-            DrawRect(new Rect2(center - Vector2.One * (bodyRadius + 5f), Vector2.One * (bodyRadius + 5f) * 2), BreakerRing, filled: false, width: 2.5f);
-
-        DrawCircle(center, bodyRadius + 1.5f, Outline);
-        DrawCircle(headCenter, headRadius + 1.5f, Outline);
-        DrawCircle(center, bodyRadius, color);
-        DrawCircle(headCenter, headRadius, color.Lightened(0.2f));
-
-        if (ant.CarryingFood)
-            DrawCircle(headCenter + ant.Heading * headRadius, headRadius * 0.9f, FoodColor);
+        Vector2 center = MapView.GridToWorld(DrawnPosition(ant));
+        AntShapes.Draw(this, ant.Type, center, ant.Heading, MapView.TeamColor(ant.Team), tile, ant.CarryingFood);
 
         if (ant.Hp < ant.MaxHp)
-            DrawBar(center + new Vector2(0, -bodyRadius - 10f), tile * 0.7f, 4f, ant.Hp / ant.MaxHp);
+        {
+            float body = tile * AntShapes.Size(ant.Type);
+            DrawBar(center + new Vector2(0, -body - 10f), tile * 0.8f, 4f, ant.Hp / ant.MaxHp);
+        }
     }
 
     private void DrawNestBar(Team team, float tile)
@@ -105,9 +116,15 @@ public partial class AntView : Node2D
         DrawRect(new Rect2(back.Position, new Vector2(width * fraction, height)), BarEmpty.Lerp(BarFull, fraction));
     }
 
-    private void DrawDeathMark(Vector2 center, float size, Color teamColor)
+    private void DrawDeathMark(Ant ant, float size)
     {
-        Color color = teamColor.Lerp(DeadColor, 0.5f) with { A = 0.5f };
+        float age = (_sim.Tick - ant.DiedTick) / (float)_sim.Settings.TicksPerSecond;
+        float alpha = 0.5f * (1f - age / DeathMarkSeconds);
+        if (alpha <= 0f)
+            return;
+
+        Vector2 center = MapView.GridToWorld(ant.Position);
+        Color color = MapView.TeamColor(ant.Team).Lerp(DeadColor, 0.5f) with { A = alpha };
         Vector2 a = new(size, size);
         Vector2 b = new(size, -size);
         DrawLine(center - a, center + a, color, 3f);

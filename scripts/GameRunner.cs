@@ -1,7 +1,10 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using AntFarmer.Gen;
 using AntFarmer.Sim;
 using AntFarmer.Sim.Ai;
+using AntFarmer.Sim.Ai.Commander;
 using AntFarmer.Tools;
 using AntFarmer.View;
 using Godot;
@@ -48,6 +51,12 @@ public partial class GameRunner : Node
     [Export] public MapView MapView { get; set; }
     [Export] public AntView AntView { get; set; }
     [Export] public Hud Hud { get; set; }
+
+    // Drawn above the ants. F cycles off, Red's view, Blue's view.
+    [Export] public FogView FogView { get; set; }
+    private Team? _startFogTeam;
+    private bool _startLegend;
+    private string _startSelect;
     [Export] public Camera2D Camera { get; set; }
 
     [ExportGroup("Match")]
@@ -55,15 +64,18 @@ public partial class GameRunner : Node
 
     [Export] public bool RandomizeSeed { get; set; }
 
-    [Export] public float MatchSeconds { get; set; } = 300f;
+    [Export] public float MatchSeconds { get; set; } = 600f;
 
     [Export] public int StartFood { get; set; } = 10;
 
-    [Export] public int StartWorkers { get; set; } = 3;
-
-    [Export] public int StartSoldiers { get; set; } = 1;
-
+    [ExportGroup("Starting ants")]
+    [Export] public int StartWorkers { get; set; } = 0;
+    [Export] public int StartGeneralists { get; set; } = 4;
+    [Export] public int StartSoldiers { get; set; } = 0;
+    [Export] public int StartAutonomous { get; set; } = 0;
+    [Export] public int StartFlyers { get; set; } = 0;
     [Export] public int StartBreakers { get; set; } = 0;
+    [ExportGroup("")]
 
     [Export] public float AntSpeed { get; set; } = 5f;
 
@@ -72,8 +84,12 @@ public partial class GameRunner : Node
     public float SimSpeed { get; set; } = 1f;
 
     [ExportGroup("AI")]
-    [Export] public ControllerKind RedController { get; set; } = ControllerKind.Baseline;
-    [Export] public ControllerKind BlueController { get; set; } = ControllerKind.Rush;
+    [Export] public ControllerKind RedController { get; set; } = ControllerKind.Commander;
+    [Export] public ControllerKind BlueController { get; set; } = ControllerKind.Baseline;
+
+    // Used when a side's controller is Manual.
+    [Export] public Stance RedStance { get; set; } = Stance.Expand;
+    [Export] public Stance BlueStance { get; set; } = Stance.Expand;
 
     [Export] public bool LogRoleChanges { get; set; } = true;
 
@@ -101,6 +117,9 @@ public partial class GameRunner : Node
         ReadCommandLine();
         LoadMap();
         StartMatch();
+        SetFogTeam(_startFogTeam);
+        Hud.ShowLegend = _startLegend;
+        SelectFromCommandLine();
 
         FitCameraToMap();
         GetViewport().SizeChanged += FitCameraToMap;
@@ -113,20 +132,35 @@ public partial class GameRunner : Node
             Seed = RandomizeSeed ? (int)(Time.GetTicksUsec() % int.MaxValue) : Seed,
             MatchSeconds = MatchSeconds,
             StartFood = StartFood,
-            StartWorkers = StartWorkers,
-            StartSoldiers = StartSoldiers,
-            StartBreakers = StartBreakers,
+            StartAnts = new()
+            {
+                [AntType.Worker] = StartWorkers,
+                [AntType.Generalist] = StartGeneralists,
+                [AntType.Soldier] = StartSoldiers,
+                [AntType.Autonomous] = StartAutonomous,
+                [AntType.Flyer] = StartFlyers,
+                [AntType.Breaker] = StartBreakers,
+            },
             AntSpeed = AntSpeed,
         };
 
         Sim = new Simulation(Map, settings);
         Sim.SetController(Team.Red, Controllers.Create(RedController));
         Sim.SetController(Team.Blue, Controllers.Create(BlueController));
+        if (Sim.Controller(Team.Red) is ManualController redManual)
+            redManual.Stance = RedStance;
+        if (Sim.Controller(Team.Blue) is ManualController blueManual)
+            blueManual.Stance = BlueStance;
         Sim.MatchEnded += OnMatchEnded;
         if (LogRoleChanges)
         {
             Sim.RoleChanged += (sim, ant, reason) => LogRole(sim, ant, $"-> {ant.Order}", reason);
             Sim.AntBuilt += (sim, ant) => LogRole(sim, ant, $"built ({sim.FoodBank[ant.Team]} food left)", null);
+            Sim.StanceChanged += (sim, team, stance, reason) =>
+                GD.Print($"  t={sim.ElapsedSeconds:0.0}s  {team} stance -> {stance}" + (reason == null ? "" : $"  ({reason})"));
+            Sim.BuildQueued += (sim, team, type, reason) =>
+                GD.Print($"  t={sim.ElapsedSeconds:0.0}s  {team} queued a {type.ToString().ToLower()}" +
+                         (reason == null ? "" : $"  ({reason})"));
         }
         _tickTimer = 0;
         _lastFoodRemaining = Sim.FoodRemaining;
@@ -136,13 +170,14 @@ public partial class GameRunner : Node
         MapView.SetMap(Map, Sim.Food);
         AntView.SetSimulation(Sim);
         AntView.TickBlend = 1f;
+        FogView.SetSimulation(Sim);
         Hud.SetSimulation(Sim);
         Hud.Paused = false;
         Hud.MapName = _mapName;
 
         GD.Print($"Match started: seed {settings.Seed}, {settings.TicksPerSecond} ticks/s, " +
                  $"{settings.MatchSeconds}s limit, nest HP {settings.NestHp}, " +
-                 $"{settings.StartFood} food + {settings.StartWorkers} workers + {settings.StartSoldiers} soldiers + {settings.StartBreakers} breakers per side, piles of {Sim.PileSize} regrowing after {Sim.RegrowSeconds:0.0}s (up to {Sim.RegrowSeconds * settings.NearNestRegrowFactor:0.0}s near a nest), defender area {Sim.DefendLeash:0.0} cells. " +
+                 $"{settings.StartFood} food + {string.Join(", ", settings.StartAnts.Where(p => p.Value > 0).Select(p => $"{p.Value} {p.Key.ToString().ToLower()}"))} per side, piles of {Sim.PileSize} regrowing after {Sim.RegrowSeconds:0.0}s (up to {Sim.RegrowSeconds * settings.NearNestRegrowFactor:0.0}s near a nest), defender area {Sim.DefendLeash:0.0} cells. " +
                  $"Red: {Sim.Controller(Team.Red).Name}, Blue: {Sim.Controller(Team.Blue).Name}.");
     }
 
@@ -170,6 +205,7 @@ public partial class GameRunner : Node
         if (_screenshotPath != null && !_screenshotTaken && (Sim.ElapsedSeconds >= _screenshotAt || Sim.IsOver))
         {
             _screenshotTaken = true;
+            SelectFromCommandLine();
             SaveScreenshotAndQuit();
         }
 
@@ -180,8 +216,21 @@ public partial class GameRunner : Node
         }
     }
 
+    private void SetFogTeam(Team? team)
+    {
+        FogView.Team = team;
+        AntView.FogTeam = team;
+        Hud.FogTeam = team;
+    }
+
     public override void _UnhandledInput(InputEvent @event)
     {
+        if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
+        {
+            SelectAntAtMouse();
+            return;
+        }
+
         if (@event is not InputEventKey { Pressed: true, Echo: false } key)
             return;
 
@@ -193,6 +242,18 @@ public partial class GameRunner : Node
             case Key.Space:
                 _paused = !_paused;
                 Hud.Paused = _paused;
+                break;
+            case Key.F:
+                SetFogTeam(FogView.Team switch { null => Team.Red, Team.Red => Team.Blue, _ => null });
+                break;
+            case Key.C:
+                Hud.ShowCommanders = !Hud.ShowCommanders;
+                break;
+            case Key.L:
+                Hud.ShowLegend = !Hud.ShowLegend;
+                break;
+            case Key.Escape:
+                Select(null);
                 break;
             case Key.N:
                 if (MapSource == MapSource.Generated)
@@ -206,6 +267,53 @@ public partial class GameRunner : Node
                 ReloadMap();
                 break;
         }
+    }
+
+    // Selects the living, visible ant nearest the mouse, within a cell; clicking empty ground clears it.
+    private void SelectAntAtMouse()
+    {
+        Vector2 grid = MapView.GetLocalMousePosition() / MapView.TileSize - new Vector2(0.5f, 0.5f);
+        Ant nearest = null;
+        float best = 1f;
+        foreach (Ant ant in Sim.Ants)
+        {
+            if (ant.IsDead || (FogView.Team is Team fog && ant.Team != fog && !Sim.Knowledge(fog).IsVisible(ant)))
+                continue;
+
+            float distance = AntView.DrawnPosition(ant).DistanceTo(grid);
+            if (distance < best)
+            {
+                best = distance;
+                nearest = ant;
+            }
+        }
+
+        Select(nearest);
+    }
+
+    // "select=3" picks ant 3; "select=blue:flyer" picks the first living blue flyer. Tried again at
+    // screenshot time, since that ant may not exist at the start.
+    private void SelectFromCommandLine()
+    {
+        if (_startSelect == null || AntView.Selected is { IsDead: false })
+            return;
+
+        if (int.TryParse(_startSelect, out int id))
+        {
+            Select(Sim.AntById(id));
+            return;
+        }
+
+        string[] parts = _startSelect.Split(':');
+        Team team = Enum.Parse<Team>(parts[0], ignoreCase: true);
+        AntType? type = parts.Length > 1 ? Enum.Parse<AntType>(parts[1], ignoreCase: true) : null;
+        Select(Sim.Ants.FirstOrDefault(a => a.Team == team && !a.IsDead && (type == null || a.Type == type)));
+    }
+
+    private void Select(Ant ant)
+    {
+        AntView.Selected = ant;
+        Hud.SelectedAnt = ant;
     }
 
     private void ReloadMap()
@@ -261,7 +369,23 @@ public partial class GameRunner : Node
         _ => GenParams.Open(),
     };
 
-    // Options after "--": map=Caves:7, raw, seed=12, sim_speed=4, shot=path.png, shot_at=30.
+    // Replaces every starting count, for example "generalist:4,flyer:1". Types not listed start at 0.
+    private void ReadStartingAnts(string value)
+    {
+        var counts = value.Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(entry => entry.Split(':'))
+            .ToDictionary(p => Enum.Parse<AntType>(p[0], ignoreCase: true), p => int.Parse(p[1]));
+
+        StartWorkers = counts.GetValueOrDefault(AntType.Worker);
+        StartGeneralists = counts.GetValueOrDefault(AntType.Generalist);
+        StartSoldiers = counts.GetValueOrDefault(AntType.Soldier);
+        StartAutonomous = counts.GetValueOrDefault(AntType.Autonomous);
+        StartFlyers = counts.GetValueOrDefault(AntType.Flyer);
+        StartBreakers = counts.GetValueOrDefault(AntType.Breaker);
+    }
+
+    // Options after "--": map=Caves:7, raw, seed=12, ants=generalist:4,flyer:1, red=Commander, blue=Turtle,
+    // red_stance=assault, fog=red, legend, select=3, sim_speed=4, shot=path.png, shot_at=30.
     private void ReadCommandLine()
     {
         foreach (string arg in OS.GetCmdlineUserArgs())
@@ -286,6 +410,32 @@ public partial class GameRunner : Node
                     break;
                 case "seed":
                     Seed = int.Parse(value);
+                    break;
+                case "red":
+                    RedController = Enum.Parse<ControllerKind>(value, ignoreCase: true);
+                    break;
+                case "blue":
+                    BlueController = Enum.Parse<ControllerKind>(value, ignoreCase: true);
+                    break;
+                case "red_stance":
+                    RedController = ControllerKind.Manual;
+                    RedStance = Enum.Parse<Stance>(value, ignoreCase: true);
+                    break;
+                case "blue_stance":
+                    BlueController = ControllerKind.Manual;
+                    BlueStance = Enum.Parse<Stance>(value, ignoreCase: true);
+                    break;
+                case "ants":
+                    ReadStartingAnts(value);
+                    break;
+                case "fog":
+                    _startFogTeam = Enum.Parse<Team>(value, ignoreCase: true);
+                    break;
+                case "legend":
+                    _startLegend = true;
+                    break;
+                case "select":
+                    _startSelect = value;
                     break;
                 case "sim_speed":
                     SimSpeed = float.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
@@ -326,6 +476,17 @@ public partial class GameRunner : Node
                  $"food red {sim.Deliveries[Team.Red]}, blue {sim.Deliveries[Team.Blue]}; " +
                  $"kills red {sim.Kills[Team.Red]}, blue {sim.Kills[Team.Blue]}; " +
                  $"role changes red {sim.RoleChanges[Team.Red]}, blue {sim.RoleChanges[Team.Blue]}).");
+
+        foreach (Team team in new[] { Team.Red, Team.Blue })
+        {
+            if (sim.Controller(team) is not CommanderController commander)
+                continue;
+
+            foreach (CommanderController.Round e in commander.History)
+                GD.Print($"  {team} round {e.Number}: {e.Stance} {e.Start:0}-{e.End:0}s, gain {e.Gain:0.#}, " +
+                         $"fitness {e.Fitness:0.00}{(e.Judged ? "" : " (not scored)")}{(e.Note == null ? "" : $", {e.Note}")}");
+            GD.Print($"  {team} stance weights: {commander.Weights}");
+        }
     }
 
     // Fit the map between the HUD's top bar and bottom line.

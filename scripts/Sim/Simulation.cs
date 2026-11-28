@@ -22,6 +22,9 @@ public class Simulation
     public MatchSettings Settings { get; }
     public Pathfinder Pathfinder { get; }
 
+    // Flyers ignore rock and height.
+    public Pathfinder AirPathfinder { get; }
+
     // Routes for the two sides can differ in the last decimal places, so costs this close count as a tie.
     public const float TieTolerance = 0.001f;
 
@@ -56,6 +59,13 @@ public class Simulation
     public IReadOnlyDictionary<Team, int> Kills => _kills;
     private readonly Dictionary<Team, int> _kills = new() { [Team.Red] = 0, [Team.Blue] = 0 };
 
+    // What the enemy ants a team killed had cost.
+    public IReadOnlyDictionary<Team, int> KillValue => _killValue;
+    private readonly Dictionary<Team, int> _killValue = new() { [Team.Red] = 0, [Team.Blue] = 0 };
+
+    // Ticks until each nest's next free Generalist, while the colony is nearly wiped out.
+    private readonly Dictionary<Team, int> _comebackTicks = new() { [Team.Red] = 0, [Team.Blue] = 0 };
+
     private readonly List<(Ant Biter, Ant Target)> _pendingBites = new();
     private readonly List<Ant> _pendingNestHits = new();
 
@@ -64,10 +74,31 @@ public class Simulation
 
     private readonly Dictionary<Team, ITeamController> _controllers = new();
 
+    // What each side knows (fog of war), and the facts worked out from it.
+    private readonly Dictionary<Team, ColonyKnowledge> _knowledge = new();
+    private readonly Dictionary<Team, Blackboard> _blackboards = new();
+
+    // Each side's stance. A side's ants run their own AI once its controller has set a stance.
+    private readonly Dictionary<Team, Stance> _stance = new() { [Team.Red] = Sim.Stance.Explore, [Team.Blue] = Sim.Stance.Explore };
+    private readonly Dictionary<Team, bool> _antAi = new() { [Team.Red] = false, [Team.Blue] = false };
+
+    public event Action<Simulation, Team, Stance, string> StanceChanged;
+
+    // The controller's latest reasons, for the HUD.
+    private readonly Dictionary<Team, string> _stanceReason = new() { [Team.Red] = "", [Team.Blue] = "" };
+    private readonly Dictionary<Team, (AntType Type, string Reason, float Time)?> _lastBuild = new() { [Team.Red] = null, [Team.Blue] = null };
+
+    public string StanceReason(Team team) => _stanceReason[team];
+
+    public (AntType Type, string Reason, float Time)? LastBuild(Team team) => _lastBuild[team];
+
     // Fires when an ant's order actually changes, with the AI's reason.
     public event Action<Simulation, Ant, string> RoleChanged;
 
     public event Action<Simulation, Ant> AntBuilt;
+
+    // An ant was paid for and added to the build queue, with the AI's reason.
+    public event Action<Simulation, Team, AntType, string> BuildQueued;
 
     // Rolled from the seed. Piles near a nest regrow slower than RegrowSeconds.
     public int PileSize { get; }
@@ -90,6 +121,7 @@ public class Simulation
         Map = map;
         Settings = settings;
         Pathfinder = new Pathfinder(map, settings.ClimbCost);
+        AirPathfinder = new Pathfinder(map, settings.ClimbCost, flying: true);
 
         _rng = new Random(settings.Seed);
         PileSize = _rng.Next(settings.MinPileSize, settings.MaxPileSize + 1);
@@ -106,14 +138,44 @@ public class Simulation
         {
             _nestHp[team] = settings.NestHp;
             _foodBank[team] = settings.StartFood;
+            _comebackTicks[team] = Ticks(settings.ComebackSeconds);
         }
 
         SpawnAnts();
+
+        foreach (Team team in Enum.GetValues<Team>())
+        {
+            _knowledge[team] = new ColonyKnowledge(team, map, settings.NestHp);
+            _knowledge[team].Update(this);
+            _blackboards[team] = new Blackboard(team);
+            _blackboards[team].Update(this);
+        }
+    }
+
+    public ColonyKnowledge Knowledge(Team team) => _knowledge[team];
+
+    public Blackboard Blackboard(Team team) => _blackboards[team];
+
+    public Stance Stance(Team team) => _stance[team];
+
+    public bool UsesAntAi(Team team) => _antAi[team];
+
+    public void SetStance(Team team, Stance stance, string reason = null)
+    {
+        _antAi[team] = true;
+        _stanceReason[team] = reason ?? "";
+        if (_stance[team] == stance)
+            return;
+
+        _stance[team] = stance;
+        StanceChanged?.Invoke(this, team, stance, reason);
     }
 
     public static Team Opponent(Team team) => team == Team.Red ? Team.Blue : Team.Red;
 
     public AntStats Stats(Ant ant) => Settings.Stats(ant.Type);
+
+    public Pathfinder PathfinderFor(Ant ant) => Stats(ant).Flies ? AirPathfinder : Pathfinder;
 
     // Scales each pile's regrow time from the base (farthest from any nest) up to NearNestRegrowFactor (closest).
     private void SetRegrowTimes()
@@ -157,9 +219,8 @@ public class Simulation
     private void SpawnAnts()
     {
         var army = new List<AntType>();
-        army.AddRange(Enumerable.Repeat(AntType.Worker, Settings.StartWorkers));
-        army.AddRange(Enumerable.Repeat(AntType.Soldier, Settings.StartSoldiers));
-        army.AddRange(Enumerable.Repeat(AntType.Breaker, Settings.StartBreakers));
+        foreach (AntType type in Enum.GetValues<AntType>())
+            army.AddRange(Enumerable.Repeat(type, Settings.StartAnts.GetValueOrDefault(type)));
 
         foreach (Team team in Enum.GetValues<Team>())
         {
@@ -188,7 +249,10 @@ public class Simulation
         }
 
         foreach (Team team in Enum.GetValues<Team>())
+        {
             ProgressBuild(team);
+            Comeback(team);
+        }
 
         // Ants sense each other from these start-of-tick values, so update order doesn't matter.
         foreach (Ant ant in _ants)
@@ -213,10 +277,19 @@ public class Simulation
             if (ant.BiteCooldownLeft > 0)
                 ant.BiteCooldownLeft--;
 
+            // Each ant rethinks every decision period, spread across ticks by id.
+            if (_antAi[ant.Team] && (Tick + ant.Id) % Settings.DecisionTicks == 0)
+                AntBrain.Decide(ant, this);
+
             float speed = distancePerTick * Stats(ant).Speed * (ant.CarryingFood ? Settings.CarrySpeedFactor : 1f);
-            ant.Advance(speed, Pathfinder);
+            ant.Advance(speed, PathfinderFor(ant));
             RunBehavior(ant);
         }
+
+        foreach (ColonyKnowledge knowledge in _knowledge.Values)
+            knowledge.Update(this);
+        foreach (Blackboard board in _blackboards.Values)
+            board.Update(this);
 
         ResolveAttacks();
         CheckForEnd();
@@ -240,6 +313,18 @@ public class Simulation
                 break;
             case Role.Rally:
                 RallyBehavior.Update(ant, this);
+                break;
+            case Role.Explore:
+                ExploreBehavior.Update(ant, this);
+                break;
+            case Role.Flee:
+                RallyBehavior.Update(ant, this);
+                break;
+            case Role.Raid:
+                RaidBehavior.Update(ant, this);
+                break;
+            case Role.Protect:
+                ProtectBehavior.Update(ant, this);
                 break;
         }
     }
@@ -266,15 +351,18 @@ public class Simulation
                 continue;
 
             TeamOrders orders = controller.Decide(snapshots[team]);
-            foreach (AntCommand command in orders.Commands)
-                GiveOrder(team, command.AntId, command.Order, command.Reason);
+            if (orders.Stance is Stance stance)
+                SetStance(team, stance, orders.StanceReason);
+            if (!_antAi[team])
+                foreach (AntCommand command in orders.Commands)
+                    GiveOrder(team, command.AntId, command.Order, command.Reason);
             foreach (BuildRequest build in orders.Builds)
-                RequestBuild(team, build.Type);
+                RequestBuild(team, build.Type, build.Reason);
         }
     }
 
     /// <summary>Pays for an ant and adds it to the build queue. False if the team can't pay or is at the cap.</summary>
-    public bool RequestBuild(Team team, AntType type)
+    public bool RequestBuild(Team team, AntType type, string reason = null)
     {
         int cost = Settings.Stats(type).Cost;
         if (IsOver || _foodBank[team] < cost || Population(team) >= Settings.PopulationCap)
@@ -285,6 +373,8 @@ public class Simulation
         if (_buildQueue[team].Count == 1)
             _buildTicksLeft[team] = BuildTicks(type);
 
+        _lastBuild[team] = (type, reason ?? "", ElapsedSeconds);
+        BuildQueued?.Invoke(this, team, type, reason);
         return true;
     }
 
@@ -301,11 +391,33 @@ public class Simulation
         if (queue.Count > 0)
             _buildTicksLeft[team] = BuildTicks(queue[0]);
 
+        SpawnAt(team, type);
+    }
+
+    // A nearly wiped-out colony gets a free Generalist every ComebackSeconds, so it can always recover.
+    private void Comeback(Team team)
+    {
+        if (AliveCount(team) >= Settings.ComebackBelow)
+        {
+            _comebackTicks[team] = Ticks(Settings.ComebackSeconds);
+            return;
+        }
+
+        if (--_comebackTicks[team] > 0)
+            return;
+
+        _comebackTicks[team] = Ticks(Settings.ComebackSeconds);
+        SpawnAt(team, AntType.Generalist);
+    }
+
+    private Ant SpawnAt(Team team, AntType type)
+    {
         // Nest cells are sorted center-out, so both sides place new ants alike.
         List<Vector2I> nest = Map.Nests[team];
         var ant = new Ant(_ants.Count, team, type, Settings.Stats(type).Hp, nest[_built[team]++ % nest.Count]);
         _ants.Add(ant);
         AntBuilt?.Invoke(this, ant);
+        return ant;
     }
 
     /// <summary>
@@ -331,15 +443,23 @@ public class Simulation
 
     public float DistanceFromNest(Team team, Vector2 point) => Map.Nests[team].Min(cell => point.DistanceTo(cell));
 
+    // Only ranged attacks can reach a flyer, and only enemies our side can see can be targeted.
     public bool CanAttack(Ant biter, Ant target) =>
-        biter.Team != target.Team && !target.IsDead && Stats(biter).AntDamage > 0f;
+        biter.Team != target.Team && !target.IsDead && Stats(biter).AntDamage > 0f
+        && (!Stats(target).Flies || Settings.IsRanged(biter.Type))
+        && _knowledge[biter.Team].IsVisible(target);
+
+    public bool InRange(Ant biter, Ant target) =>
+        biter.PreviousPosition.DistanceTo(target.PreviousPosition) <= Stats(biter).Range;
+
+    public bool InNestRange(Ant ant) => DistanceFromNest(Opponent(ant.Team), ant.PreviousPosition) <= Stats(ant).Range;
 
     /// <summary>Declares a bite if it's allowed. All attacks resolve together at the end of the tick.</summary>
     public bool TryBite(Ant biter, Ant target)
     {
         if (IsOver || target == null || biter.IsDead || biter.BiteCooldownLeft > 0 || !CanAttack(biter, target))
             return false;
-        if (biter.PreviousPosition.DistanceTo(target.PreviousPosition) > Settings.BiteRange)
+        if (!InRange(biter, target))
             return false;
 
         _pendingBites.Add((biter, target));
@@ -351,7 +471,7 @@ public class Simulation
     {
         if (IsOver || ant.IsDead || ant.BiteCooldownLeft > 0 || Stats(ant).NestDamage <= 0f)
             return false;
-        if (DistanceFromNest(Opponent(ant.Team), ant.PreviousPosition) > Settings.BiteRange)
+        if (!InNestRange(ant))
             return false;
 
         _pendingNestHits.Add(ant);
@@ -366,6 +486,7 @@ public class Simulation
 
         foreach ((Ant biter, Ant target) in _pendingBites)
         {
+            _knowledge[target.Team].Reveal(biter);
             biter.BiteCooldownLeft = Ticks(Jittered(Settings.BiteCooldownSeconds, Settings.BiteCooldownJitter));
             damage[target] = damage.GetValueOrDefault(target) + Stats(biter).AntDamage;
             firstBiter.TryAdd(target, biter);
@@ -373,6 +494,7 @@ public class Simulation
 
         foreach (Ant ant in _pendingNestHits)
         {
+            _knowledge[Opponent(ant.Team)].Reveal(ant);
             ant.BiteCooldownLeft = Ticks(Jittered(Settings.BiteCooldownSeconds, Settings.BiteCooldownJitter));
             Team enemy = Opponent(ant.Team);
             _nestHp[enemy] = Mathf.Max(0f, _nestHp[enemy] - Stats(ant).NestDamage);
@@ -390,11 +512,14 @@ public class Simulation
             {
                 killer.Kills++;
                 _kills[killer.Team]++;
+                _killValue[killer.Team] += Stats(ant).Cost;
+                _knowledge[killer.Team].Forget(ant.Id);
             }
 
             if (ant.CarryingFood && ant.CarriedFrom != null)
                 ant.CarriedFrom.Amount++;
 
+            ant.DiedTick = Tick;
             ant.Kill();
         }
 

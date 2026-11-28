@@ -34,7 +34,7 @@ If Godot asks you to choose an editor version, pick **4.7 .NET**. Opening the pr
 ## Run a match
 
 1. Click **Run Project** (or press **F5**). The main scene is `scenes/Main.tscn`.
-2. Two AI colonies, red and blue, play against each other. The match ends when one side delivers 30 food, or the time limit is reached. Food piles start small and regrow after being emptied. The seed sets pile size, regrow time and the size of each side's defender area, plus small random timing differences, so each seed plays a different match and the same seed replays the same one.
+2. Two AI colonies, red and blue, play against each other. Each colony gathers food, spends it on ants, and wins by destroying the enemy nest; after 10 minutes, the side with more nest HP left wins. By default red is the learning Commander and blue the scripted Baseline (change them on the **GameRunner** node). The rules, ant types and AI are described in [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md), [docs/ANTS.md](docs/ANTS.md) and [docs/AI.md](docs/AI.md). The same seed replays the same match.
 
 Controls:
 
@@ -42,6 +42,10 @@ Controls:
 |---|---|
 | **R** | Restart the match |
 | **Space** | Pause / resume |
+| **Click** an ant | Show what it's doing and the scores behind its choice; **Esc** clears |
+| **F** | Fog of war view: off, red's view, blue's view |
+| **C** | Show or hide each commander's stance, reasons and learned weights |
+| **L** | Show or hide the legend of ant shapes |
 | **N** | Generate a new map (next seed) and restart |
 | **1-4** | Generate a map with the Open, Caves, Highlands or Contested preset |
 

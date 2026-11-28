@@ -6,10 +6,18 @@ namespace AntFarmer.Sim;
 /// <summary>Helpers for ants that chase and bite other ants.</summary>
 public static class Combat
 {
+    // Ants stop once the target is in reach, so ranged ants keep their distance.
     public static void ChaseAndBite(Ant ant, Ant target, Simulation sim)
     {
-        if (!sim.TryBite(ant, target))
-            ant.GoTo(target.PreviousCell, sim.Pathfinder);
+        if (sim.InRange(ant, target))
+        {
+            ant.Stop();
+            sim.TryBite(ant, target);
+        }
+        else
+        {
+            ant.GoTo(target.PreviousCell, sim.PathfinderFor(ant));
+        }
     }
 
     // The closest enemy this attacker is allowed to bite.
