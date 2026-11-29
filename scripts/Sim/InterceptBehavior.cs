@@ -1,33 +1,45 @@
+using System.Linq;
+using Godot;
+
 namespace AntFarmer.Sim;
 
-/// <summary>Hunt enemy carriers anywhere. With none around, shadow the nearest enemy gatherer.</summary>
+/// <summary>
+/// Hunt enemy ants anywhere: the one it most wants in sight (see Combat.BestTarget). With none in sight, go
+/// to where an enemy was last seen, or scout for one.
+/// </summary>
 public static class InterceptBehavior
 {
     public static void Update(Ant ant, Simulation sim)
     {
-        Ant target = null;
+        // Stick with the current target rather than switching whenever another gets closer.
+        Ant target = Combat.KeepOrPick(sim, ant, _ => true, () => Combat.BestTarget(sim, ant, ant.PreviousPosition));
 
-        if (ant.Order.TargetAntId is int id)
+        if (target != null)
         {
-            Ant ordered = sim.AntById(id);
-            if (ordered != null && ordered.Team != ant.Team && !ordered.IsDead)
-                target = ordered;
-        }
-
-        // Stick with the current carrier rather than switching whenever another gets closer.
-        target ??= ant.ChaseTarget is { WasCarrying: true, IsDead: false } current
-            ? current
-            : Combat.NearestTarget(sim, ant, ant.PreviousPosition)
-              ?? Combat.NearestEnemy(sim, ant.Team, ant.PreviousPosition, filter: e => e.Order.Role == Role.Gather);
-
-        ant.ChaseTarget = target;
-
-        if (target == null)
-        {
-            ant.Stop();
+            Combat.ChaseAndBite(ant, target, sim);
             return;
         }
 
-        Combat.ChaseAndBite(ant, target, sim);
+        if (LastSeenPrey(ant, sim) is Vector2I lastSeen)
+            ant.GoTo(lastSeen, sim.PathfinderFor(ant));
+        else
+            ExploreBehavior.Update(ant, sim);
+    }
+
+    // The closest remembered enemy this ant could attack, if any.
+    private static Vector2I? LastSeenPrey(Ant ant, Simulation sim)
+    {
+        bool ranged = sim.Settings.IsRanged(ant.Type);
+        Pathfinder pathfinder = sim.PathfinderFor(ant);
+        var prey = sim.Knowledge(ant.Team).Enemies
+            .Where(e => ranged || !sim.Settings.Stats(e.Type).Flies)
+            .Where(e => pathfinder.IsWalkable(e.Cell))
+            .OrderBy(e => ant.PreviousPosition.DistanceSquaredTo(e.Position))
+            .ThenBy(e => e.Id)
+            .Select(e => (Vector2I?)e.Cell)
+            .FirstOrDefault();
+
+        // Already there and nothing in sight: the memory is stale, so scout instead.
+        return prey == ant.Cell ? null : prey;
     }
 }

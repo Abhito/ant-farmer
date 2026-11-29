@@ -11,9 +11,9 @@ from collections import defaultdict
 from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parent.parent
-OPPONENTS = ["Baseline", "Fixed 1I", "Fixed 2I", "Fixed 1D+1I", "Fixed 1D"]
-ABLATION_OPPONENTS = ["Baseline", "Fixed 2I", "Fixed 1D+1I"]
-VARIANTS = ["Full", "Adaptation off", "No Raid", "No Guard"]
+OPPONENTS = ["Baseline", "Rush", "Economy", "Turtle", "Raider"]
+ABLATION_OPPONENTS = ["Baseline", "Rush", "Economy"]
+VARIANTS = ["Full", "Learning off", "Autonomous"]
 
 
 def wilson(wins, n, z=1.96):
@@ -39,7 +39,8 @@ def stats(rows):
         "rate": wins / n if n else 0.0,
         "low": low,
         "high": high,
-        "margin": sum(int(r["strategist_score"]) - int(r["opponent_score"]) for r in rows) / n if n else 0.0,
+        # Nest HP left: ours minus theirs, the first tiebreak and the clearest measure of how a match went.
+        "margin": sum(float(r["strategist_nest_hp"]) - float(r["opponent_nest_hp"]) for r in rows) / n if n else 0.0,
         "seconds": sum(float(r["seconds"]) for r in rows) / n if n else 0.0,
         "time_limit": sum(r["end_reason"] == "time" for r in rows),
         "switches": sum(int(r["strategist_role_switches"]) for r in rows) / n if n else 0.0,
@@ -74,15 +75,15 @@ def main():
                       f"{pct(s['rate'])} ({pct(s['low'])}-{pct(s['high'])})", f"{s['margin']:+.1f}",
                       f"{s['seconds']:.0f} s", s["time_limit"], f"{s['switches']:.1f}"])
     sections.append("## Main run (seeds 1001-1070, both sides)\n\n" + table(
-        ["Opponent", "Matches", "W-D-L", "Win rate (95% CI)", "Avg margin", "Avg length", "Hit time limit",
+        ["Opponent", "Matches", "W-D-L", "Win rate (95% CI)", "Avg nest HP margin", "Avg length", "Hit time limit",
          "Role switches"], lines))
 
-    # Side check: the strategist should do about as well from either side.
+    # Side check: the Commander should do about as well from either side.
     lines = []
     for side in ["red", "blue"]:
         s = stats([r for r in main_rows if r["strategist_side"] == side])
         lines.append([side, s["n"], pct(s["rate"])])
-    sections.append("## Side check (main run)\n\n" + table(["Strategist side", "Matches", "Win rate"], lines))
+    sections.append("## Side check (main run)\n\n" + table(["Commander side", "Matches", "Win rate"], lines))
 
     # Pile size breakdown, the factor that decided the hardest matchup in testing.
     lines = []
@@ -99,7 +100,7 @@ def main():
     sections.append("## Wins by pile size (main run)\n\n" + table(
         ["Opponent", "Piles of 3", "Piles of 4", "Piles of 5", "Piles of 6"], lines))
 
-    # Ablations, compared with the full strategist on the same seeds (1001-1015).
+    # Ablations, compared with the full Commander on the same seeds (1001-1015).
     lines = []
     for opponent in ABLATION_OPPONENTS:
         for variant in VARIANTS:
@@ -112,7 +113,7 @@ def main():
                           f"{pct(s['rate'])} ({pct(s['low'])}-{pct(s['high'])})", f"{s['margin']:+.1f}",
                           f"{s['switches']:.1f}"])
     sections.append("## Ablations (seeds 1001-1015, both sides)\n\n" + table(
-        ["Opponent", "Strategist", "Matches", "W-D-L", "Win rate (95% CI)", "Avg margin", "Role switches"],
+        ["Opponent", "Commander", "Matches", "W-D-L", "Win rate (95% CI)", "Avg nest HP margin", "Role switches"],
         lines))
 
     # Sanity: identical AIs should split about evenly.
@@ -120,7 +121,7 @@ def main():
               for r in sanity_rows)
     draws = sum(r["winner"] == "draw" for r in sanity_rows)
     blue = len(sanity_rows) - red - draws
-    sections.append("## Sanity: Strategist vs. Strategist\n\n" + table(
+    sections.append("## Sanity: Commander vs. Commander\n\n" + table(
         ["Matches", "Red wins", "Blue wins", "Draws"], [[len(sanity_rows), red, blue, draws]]))
 
     report = "\n\n".join(sections) + "\n"

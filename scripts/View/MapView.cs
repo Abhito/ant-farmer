@@ -5,7 +5,11 @@ using Godot;
 
 namespace AntFarmer.View;
 
-/// <summary>Draws the map. All grid-to-screen conversion goes through GridToWorld.</summary>
+/// <summary>
+/// Draws the map. All grid-to-screen conversion goes through GridToWorld. The terrain is drawn once per map
+/// (thousands of cells); the food piles, which change all the time, are a separate layer on top that
+/// redraws on its own.
+/// </summary>
 public partial class MapView : Node2D
 {
     [Export] public int TileSize { get; set; } = 32;
@@ -36,6 +40,21 @@ public partial class MapView : Node2D
     // Drawn as a faint circle around each nest; 0 hides it.
     public float DefendLeash { get; set; }
 
+    private readonly FoodLayer _foodLayer;
+
+    // The cell colors, a pixel per cell. Drawn without smoothing so cells keep sharp edges when zoomed in.
+    private ImageTexture _terrain;
+
+    public MapView()
+    {
+        TextureFilter = TextureFilterEnum.Nearest;
+        _foodLayer = new FoodLayer { MapView = this };
+        AddChild(_foodLayer);
+    }
+
+    // Call when a pile's amount changes.
+    public void RedrawFood() => _foodLayer.QueueRedraw();
+
     public void SetMap(MapData map, IReadOnlyList<FoodPile> food)
     {
         Map = map;
@@ -47,6 +66,7 @@ public partial class MapView : Node2D
                 _maxHeight = Mathf.Max(_maxHeight, map[x, y].Height);
 
         QueueRedraw();
+        RedrawFood();
     }
 
     public Vector2 GridToWorld(Vector2I cell) => (cell + new Vector2(0.5f, 0.5f)) * TileSize;
@@ -59,60 +79,89 @@ public partial class MapView : Node2D
             return;
 
         DrawTerrain();
-        DrawContours();
         DrawLeash();
         DrawNests();
-        DrawFood();
     }
 
     private Rect2 CellRect(int x, int y) => new(x * TileSize, y * TileSize, TileSize, TileSize);
 
+    // The whole terrain in a handful of draw calls, since the renderer handles every call again each frame:
+    // the cell colors as one texture (a pixel per cell, kept sharp), then the grid lines, rock edges and
+    // height contours each as one batch of lines.
     private void DrawTerrain()
     {
+        var pixels = new byte[Map.Width * Map.Height * 4];
+        var gridLines = new List<Vector2>();
+        var rockEdges = new List<Vector2>();
+        var contours = new List<Vector2>();
+
         for (int y = 0; y < Map.Height; y++)
         {
             for (int x = 0; x < Map.Width; x++)
             {
                 Cell cell = Map[x, y];
                 Rect2 rect = CellRect(x, y);
+                Color color;
 
                 if (cell.Terrain == Terrain.Rock)
                 {
-                    DrawRect(rect, RockColor);
-                    DrawRect(rect.Grow(-1), RockEdge, filled: false, width: 2);
+                    color = RockColor;
+                    AddOutline(rockEdges, rect.Grow(-1));
                 }
                 else
                 {
                     // Higher ground is drawn lighter, like a relief map.
-                    float t = (float)cell.Height / _maxHeight;
-                    DrawRect(rect, LowGround.Lerp(HighGround, t));
-                    DrawRect(rect, GridLineColor, filled: false, width: 1);
+                    color = LowGround.Lerp(HighGround, (float)cell.Height / _maxHeight);
+                    AddOutline(gridLines, rect);
+                }
+
+                int i = (y * Map.Width + x) * 4;
+                pixels[i] = (byte)(color.R * 255);
+                pixels[i + 1] = (byte)(color.G * 255);
+                pixels[i + 2] = (byte)(color.B * 255);
+                pixels[i + 3] = 255;
+
+                // Dark lines where the height changes.
+                if (!cell.IsWalkable)
+                    continue;
+                float left = rect.Position.X;
+                float top = rect.Position.Y;
+                if (x + 1 < Map.Width && Map[x + 1, y].IsWalkable && Map[x + 1, y].Height != cell.Height)
+                {
+                    contours.Add(new Vector2(left + TileSize, top));
+                    contours.Add(new Vector2(left + TileSize, top + TileSize));
+                }
+                if (y + 1 < Map.Height && Map[x, y + 1].IsWalkable && Map[x, y + 1].Height != cell.Height)
+                {
+                    contours.Add(new Vector2(left, top + TileSize));
+                    contours.Add(new Vector2(left + TileSize, top + TileSize));
                 }
             }
         }
+
+        Image image = Image.CreateFromData(Map.Width, Map.Height, false, Image.Format.Rgba8, pixels);
+        _terrain = ImageTexture.CreateFromImage(image);
+        DrawTextureRect(_terrain, new Rect2(Vector2.Zero, WorldSize), false);
+
+        if (gridLines.Count > 0)
+            DrawMultiline(gridLines.ToArray(), GridLineColor, 1f);
+        if (rockEdges.Count > 0)
+            DrawMultiline(rockEdges.ToArray(), RockEdge, 2f);
+        if (contours.Count > 0)
+            DrawMultiline(contours.ToArray(), ContourColor, 2f);
     }
 
-    // Dark lines where the height changes.
-    private void DrawContours()
+    // The four sides of a rectangle as line segments (pairs of points).
+    private static void AddOutline(List<Vector2> segments, Rect2 rect)
     {
-        for (int y = 0; y < Map.Height; y++)
-        {
-            for (int x = 0; x < Map.Width; x++)
-            {
-                Cell cell = Map[x, y];
-                if (!cell.IsWalkable)
-                    continue;
-
-                float left = x * TileSize;
-                float top = y * TileSize;
-
-                if (x + 1 < Map.Width && Map[x + 1, y].IsWalkable && Map[x + 1, y].Height != cell.Height)
-                    DrawLine(new Vector2(left + TileSize, top), new Vector2(left + TileSize, top + TileSize), ContourColor, 2);
-
-                if (y + 1 < Map.Height && Map[x, y + 1].IsWalkable && Map[x, y + 1].Height != cell.Height)
-                    DrawLine(new Vector2(left, top + TileSize), new Vector2(left + TileSize, top + TileSize), ContourColor, 2);
-            }
-        }
+        Vector2 a = rect.Position;
+        Vector2 b = new(rect.End.X, rect.Position.Y);
+        Vector2 c = rect.End;
+        Vector2 d = new(rect.Position.X, rect.End.Y);
+        segments.Add(a); segments.Add(b);
+        segments.Add(b); segments.Add(c);
+        segments.Add(c); segments.Add(d);
+        segments.Add(d); segments.Add(a);
     }
 
     private void DrawNests()
@@ -147,24 +196,33 @@ public partial class MapView : Node2D
         }
     }
 
-    private void DrawFood()
+    /// <summary>The food piles, drawn above the terrain.</summary>
+    private partial class FoodLayer : Node2D
     {
-        float maxRadius = TileSize * 0.38f;
-        foreach (FoodPile food in _food)
+        public MapView MapView { get; set; }
+
+        public override void _Draw()
         {
-            Vector2 center = GridToWorld(food.Cell);
+            if (MapView?.Map == null)
+                return;
 
-            // An empty pile shows as a faint ring until it regrows.
-            if (food.Amount <= 0)
+            float maxRadius = MapView.TileSize * 0.38f;
+            foreach (FoodPile food in MapView._food)
             {
-                DrawArc(center, maxRadius, 0, Mathf.Tau, 24, FoodEdge, 2);
-                continue;
-            }
+                Vector2 center = MapView.GridToWorld(food.Cell);
 
-            // The circle shrinks as the pile is used up.
-            float t = Mathf.Clamp(food.Amount / (float)food.StartAmount, 0.25f, 1f);
-            DrawCircle(center, maxRadius * t, FoodColor);
-            DrawArc(center, maxRadius * t, 0, Mathf.Tau, 24, FoodEdge, 2);
+                // An empty pile shows as a faint ring until it regrows.
+                if (food.Amount <= 0)
+                {
+                    DrawArc(center, maxRadius, 0, Mathf.Tau, 24, FoodEdge, 2);
+                    continue;
+                }
+
+                // The circle shrinks as the pile is used up.
+                float t = Mathf.Clamp(food.Amount / (float)food.StartAmount, 0.25f, 1f);
+                DrawCircle(center, maxRadius * t, FoodColor);
+                DrawArc(center, maxRadius * t, 0, Mathf.Tau, 24, FoodEdge, 2);
+            }
         }
     }
 }

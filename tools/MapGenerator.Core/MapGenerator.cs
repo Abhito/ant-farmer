@@ -72,6 +72,9 @@ namespace AntFarmer.Gen
 
     public class MapGenerator
     {
+        // Each nest is a square block of this many cells per side; (X, Y) is its top-left cell.
+        public const int NestSize = 3;
+
         private readonly record struct NestPair(int RedX, int RedY, int BlueX, int BlueY);
 
         public static string Generate(GenParams p, int seed, bool repair = true)
@@ -159,8 +162,8 @@ namespace AntFarmer.Gen
 
         private static void BlendAroundNest(char[] cells, int width, int height, int nestX, int nestY)
         {
-            for (int dy = 0; dy <= 1; dy++)
-                for (int dx = 0; dx <= 1; dx++)
+            for (int dy = 0; dy < NestSize; dy++)
+                for (int dx = 0; dx < NestSize; dx++)
                     BlendAround(cells, width, height, nestX + dx, nestY + dy);
         }
 
@@ -361,9 +364,9 @@ namespace AntFarmer.Gen
         {
             int margin = Math.Max(0, p.NestEdgeMargin);
             var nestSpots = new List<(int X, int Y)>();
-            for (int y = margin + 1; y + 1 < p.Height - margin - 1; y++)
+            for (int y = margin + 1; y + NestSize - 1 < p.Height - margin - 1; y++)
             {
-                for (int x = margin + 1; x + 1 < p.Width - margin - 1; x++)
+                for (int x = margin + 1; x + NestSize - 1 < p.Width - margin - 1; x++)
                 {
                     if (CanPlaceNest(cells, p.Width, p.Height, x, y)) nestSpots.Add((x, y));
                 }
@@ -456,9 +459,9 @@ namespace AntFarmer.Gen
 
         private static bool CanPlaceNest(char[] cells, int width, int height, int x, int y)
         {
-            for (int checkY = y - 2; checkY <= y + 3; checkY++)
+            for (int checkY = y - 2; checkY <= y + NestSize + 1; checkY++)
             {
-                for (int checkX = x - 2; checkX <= x + 3; checkX++)
+                for (int checkX = x - 2; checkX <= x + NestSize + 1; checkX++)
                 {
                     if (checkX < 0 || checkY < 0 || checkX >= width || checkY >= height ||
                         cells[checkX + checkY * width] == '#')
@@ -469,14 +472,14 @@ namespace AntFarmer.Gen
         }
 
         private static bool IsNestCell(int x, int y, int nestX, int nestY) =>
-            x >= nestX && x <= nestX + 1 && y >= nestY && y <= nestY + 1;
+            x >= nestX && x < nestX + NestSize && y >= nestY && y < nestY + NestSize;
 
         private static bool FarFromNest(int x, int y, int nestX, int nestY, int minDistance)
         {
             int minDistanceSquared = minDistance * minDistance;
-            for (int dy = 0; dy <= 1; dy++)
+            for (int dy = 0; dy < NestSize; dy++)
             {
-                for (int dx = 0; dx <= 1; dx++)
+                for (int dx = 0; dx < NestSize; dx++)
                 {
                     int offsetX = x - (nestX + dx);
                     int offsetY = y - (nestY + dy);
@@ -488,8 +491,8 @@ namespace AntFarmer.Gen
 
         private static void SetNest(char[] cells, int width, int x, int y, char team)
         {
-            for (int dy = 0; dy <= 1; dy++)
-                for (int dx = 0; dx <= 1; dx++)
+            for (int dy = 0; dy < NestSize; dy++)
+                for (int dx = 0; dx < NestSize; dx++)
                     cells[x + dx + (y + dy) * width] = team;
         }
 
@@ -499,9 +502,9 @@ namespace AntFarmer.Gen
             Array.Fill(costs, float.PositiveInfinity);
             var queue = new PriorityQueue<int, float>();
 
-            for (int dy = 0; dy <= 1; dy++)
+            for (int dy = 0; dy < NestSize; dy++)
             {
-                for (int dx = 0; dx <= 1; dx++)
+                for (int dx = 0; dx < NestSize; dx++)
                 {
                     int index = nestX + dx + (nestY + dy) * width;
                     costs[index] = 0f;

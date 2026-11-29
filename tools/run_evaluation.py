@@ -18,7 +18,7 @@ from pathlib import Path
 PROJECT = Path(__file__).resolve().parent.parent
 RAW_DIR = PROJECT / "results" / "raw"
 MERGED = PROJECT / "results" / "results.csv"
-EXPECTED_MATCHES = 1000
+EXPECTED_MATCHES = 910
 
 
 def main():
@@ -49,9 +49,12 @@ def main():
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for i in range(args.processes)
     ]
-    for p in processes:
-        p.wait()
+    failed = [i for i, p in enumerate(processes) if p.wait() != 0]
     print(f"Done in {time.time() - start:.0f} s.")
+    if failed:
+        sys.exit(f"Slices {failed} failed. To see the error, run one by hand, for example: "
+                 f'"{args.godot}" --headless --path "{PROJECT}" res://scenes/BatchRunner.tscn '
+                 f'-- {failed[0]} {args.processes} "{RAW_DIR}"')
 
     rows = []
     header = None

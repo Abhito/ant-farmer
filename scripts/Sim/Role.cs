@@ -5,24 +5,27 @@ namespace AntFarmer.Sim;
 public enum Role
 {
     Gather,     // collect food and bring it home
-    Defend,     // guard a spot near the nest
-    Intercept,  // hunt enemy carriers anywhere
+    Defend,     // guard the home area
+    Intercept,  // hunt enemy ants anywhere
+    AttackNest, // walk to the enemy nest and hit it
+    Rally,      // walk to a spot and wait there
+    Explore,    // scout unexplored areas
+    Flee,       // run home without fighting
+    Raid,       // hunt enemy gatherers
+    StopPush,   // go and meet an enemy push (breakers outside their base) before it reaches our nest
+    Watch,      // stand lookout on the route between the nests, to see pushes early
 }
 
-/// <summary>A role plus an optional target. Null targets are picked by the behavior.</summary>
-public readonly record struct RoleOrder(Role Role, int? FoodId = null, Vector2I? Post = null, int? TargetAntId = null)
+/// <summary>A role, plus where to wait for Rally (our nest if none).</summary>
+public readonly record struct RoleOrder(Role Role, Vector2I? Post = null)
 {
-    public static RoleOrder Gather(int? foodId = null) => new(Role.Gather, FoodId: foodId);
+    public static RoleOrder Gather() => new(Role.Gather);
 
-    public static RoleOrder Defend(Vector2I? post = null) => new(Role.Defend, Post: post);
+    public static RoleOrder Defend() => new(Role.Defend);
 
-    public static RoleOrder Intercept(int? targetAntId = null) => new(Role.Intercept, TargetAntId: targetAntId);
+    public static RoleOrder Intercept() => new(Role.Intercept);
 
-    public override string ToString() => Role switch
-    {
-        Role.Gather => FoodId is int f ? $"Gather(pile {f})" : "Gather(nearest)",
-        Role.Defend => Post is Vector2I p ? $"Defend({p.X},{p.Y})" : "Defend(nest)",
-        Role.Intercept => TargetAntId is int a ? $"Intercept(ant {a})" : "Intercept(nearest carrier)",
-        _ => Role.ToString(),
-    };
+    public static RoleOrder Rally(Vector2I? post = null) => new(Role.Rally, post);
+
+    public override string ToString() => Role == Role.Rally && Post is Vector2I r ? $"Rally({r.X},{r.Y})" : Role.ToString();
 }

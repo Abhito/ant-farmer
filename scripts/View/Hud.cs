@@ -1,21 +1,19 @@
+using System;
 using AntFarmer.Sim;
 using Godot;
 
 namespace AntFarmer.View;
 
-/// <summary>Score, clock, and end-of-match banner.</summary>
+/// <summary>
+/// The heads-up display and the end-of-match banner. The top bar, the toolbar, the inspector (with its
+/// commander section) and the legend are in the other Hud files.
+/// </summary>
 public partial class Hud : CanvasLayer
 {
-    public const float BarHeight = 44f;
-
-    public const float BottomMargin = 30f;
+    public const float BarHeight = 64f;
 
     private Simulation _sim;
 
-    private Label _redScore;
-    private Label _blueScore;
-    private Label _clock;
-    private Label _info;
     private Control _banner;
     private Label _bannerTitle;
     private Label _bannerDetail;
@@ -24,10 +22,22 @@ public partial class Hud : CanvasLayer
 
     public string MapName { get; set; } = "";
 
+    // The team whose fog of war is shown, if any.
+    public Team? FogTeam { get; set; }
+
     public void SetSimulation(Simulation sim)
     {
         EnsureBuilt();
         _sim = sim;
+        SelectedAnt = null;
+        SelectedColony = null;
+        HoveredAnt = null;
+        _listedKey = "";
+        foreach (TeamCard card in _cards.Values)
+        {
+            card.LastHp = -1f;
+            card.FlashUntil = 0;
+        }
         _banner.Visible = false;
     }
 
@@ -40,6 +50,9 @@ public partial class Hud : CanvasLayer
             return;
 
         BuildTopBar();
+        BuildPanels();
+        BuildInspector();
+        BuildToolbar();
         BuildBanner();
     }
 
@@ -48,21 +61,28 @@ public partial class Hud : CanvasLayer
         if (_sim == null)
             return;
 
-        _redScore.Text = $"RED ({ControllerName(Team.Red)})  {_sim.Deliveries[Team.Red]}";
-        _blueScore.Text = $"{_sim.Deliveries[Team.Blue]}  ({ControllerName(Team.Blue)}) BLUE";
-
-        int seconds = Mathf.CeilToInt(_sim.RemainingSeconds);
-        _clock.Text = $"{seconds / 60}:{seconds % 60:00}";
-
-        string paused = Paused ? "PAUSED  ·  " : "";
-        string map = MapName.Length > 0 ? $"map {MapName}  ·  " : "";
-        _info.Text = $"{paused}{map}first to {_sim.WinTarget}  ·  piles of {_sim.PileSize}, regrow {_sim.RegrowSeconds:0}-{_sim.RegrowSeconds * _sim.Settings.NearNestRegrowFactor:0}s  ·  guard area {_sim.DefendLeash:0.0}  ·  seed {_sim.Settings.Seed}";
+        UpdateTopBar();
+        UpdateToolbar();
+        UpdatePanels();
+        UpdateInspector();
 
         if (_sim.IsOver && !_banner.Visible)
             ShowBanner();
     }
 
     private string ControllerName(Team team) => _sim.Controller(team)?.Name ?? "no AI";
+
+    private string NestHp(Team team) => Mathf.CeilToInt(_sim.NestHp[team]).ToString();
+
+    private string Building(Team team)
+    {
+        var queue = _sim.BuildQueue(team);
+        if (queue.Count == 0)
+            return "idle";
+
+        string more = queue.Count > 1 ? $" (+{queue.Count - 1})" : "";
+        return $"building {queue[0].ToString().ToLower()} {_sim.BuildSecondsLeft(team):0.0}s{more}";
+    }
 
     private void ShowBanner()
     {
@@ -77,42 +97,11 @@ public partial class Hud : CanvasLayer
             _bannerTitle.AddThemeColorOverride("font_color", Colors.White);
         }
 
-        _bannerDetail.Text = $"Red {_sim.Deliveries[Team.Red]}  –  {_sim.Deliveries[Team.Blue]} Blue\n" +
-                             $"after {_sim.ElapsedSeconds:0.0} s\n\nR to restart";
+        string how = _sim.EndReason == MatchEnd.NestDestroyed ? "nest destroyed" : "time up";
+        _bannerDetail.Text = $"{how} after {_sim.ElapsedSeconds:0.0} s\n" +
+                             $"nest HP: red {NestHp(Team.Red)}  –  {NestHp(Team.Blue)} blue\n" +
+                             $"ants left: red {_sim.AliveCount(Team.Red)}  –  {_sim.AliveCount(Team.Blue)} blue\n";
         _banner.Visible = true;
-    }
-
-    private void BuildTopBar()
-    {
-        var background = new ColorRect
-        {
-            Color = new Color(0f, 0f, 0f, 0.55f),
-        };
-        background.SetAnchorsPreset(Control.LayoutPreset.TopWide);
-        background.OffsetBottom = BarHeight;
-        AddChild(background);
-
-        var row = new HBoxContainer();
-        row.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        row.OffsetLeft = 16;
-        row.OffsetRight = -16;
-        background.AddChild(row);
-
-        _redScore = MakeLabel(26, MapView.TeamColor(Team.Red), HorizontalAlignment.Left);
-        _clock = MakeLabel(26, Colors.White, HorizontalAlignment.Center);
-        _blueScore = MakeLabel(26, MapView.TeamColor(Team.Blue), HorizontalAlignment.Right);
-        foreach (Label label in new[] { _redScore, _clock, _blueScore })
-        {
-            label.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-            label.VerticalAlignment = VerticalAlignment.Center;
-            row.AddChild(label);
-        }
-
-        _info = MakeLabel(14, new Color(1f, 1f, 1f, 0.75f), HorizontalAlignment.Center);
-        _info.SetAnchorsPreset(Control.LayoutPreset.BottomWide);
-        _info.OffsetTop = -26;
-        _info.OffsetBottom = -6;
-        AddChild(_info);
     }
 
     private void BuildBanner()
@@ -145,6 +134,11 @@ public partial class Hud : CanvasLayer
         _bannerDetail = MakeLabel(20, Colors.White, HorizontalAlignment.Center);
         column.AddChild(_bannerTitle);
         column.AddChild(_bannerDetail);
+
+        var restart = new Button { Text = "Play again", FocusMode = Control.FocusModeEnum.None, SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter };
+        restart.AddThemeFontSizeOverride("font_size", 18);
+        restart.Pressed += () => RestartPressed?.Invoke();
+        column.AddChild(restart);
     }
 
     private static Label MakeLabel(int fontSize, Color color, HorizontalAlignment align)

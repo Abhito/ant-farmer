@@ -1,9 +1,13 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 namespace AntFarmer.Sim;
 
-/// <summary>Walk to a pile, take one food, carry it home, repeat.</summary>
+/// <summary>
+/// Walk to a pile, take as much food as the ant can carry (if the pile has it), carry it home, repeat.
+/// </summary>
 public static class GatherBehavior
 {
     public static void Update(Ant ant, Simulation sim)
@@ -23,65 +27,78 @@ public static class GatherBehavior
             sim.DeliverCarried(ant);
     }
 
-    // For an ant walking home to switch roles. Drops off food on the way.
-    public static void ReturnHome(Ant ant, Simulation sim)
-    {
-        if (ant.CarryingFood)
-        {
-            CarryHome(ant, sim);
-            return;
-        }
-
-        ant.ChaseTarget = null;
-        HeadToNest(ant, sim);
-    }
-
     private static void HeadToNest(Ant ant, Simulation sim)
     {
-        List<Vector2I> nest = sim.Map.Nests[ant.Team];
-        if (ant.Destination is not Vector2I goal || !nest.Contains(goal))
-            ant.GoTo(NearestCell(ant.Cell, nest, sim.Pathfinder), sim.Pathfinder);
+        ant.HeadForAny(sim.Map.Nests[ant.Team], sim.PathfinderFor(ant));
     }
 
     private static void SeekFood(Ant ant, Simulation sim)
     {
-        if (ant.TargetFood == null || !WorthVisiting(ant, ant.TargetFood))
+        if (ant.TargetFood == null || !WorthVisiting(ant, ant.TargetFood, sim))
         {
             ant.TargetFood = ChooseFood(ant, sim);
             if (ant.TargetFood == null)
             {
-                ant.Stop();
+                // No known food: go and look for some.
+                ExploreBehavior.Update(ant, sim);
                 return;
             }
         }
 
-        ant.GoTo(ant.TargetFood.Cell, sim.Pathfinder);
+        ant.GoTo(ant.TargetFood.Cell, sim.PathfinderFor(ant));
 
-        // An empty pile means waiting for it to regrow, or picking another one next tick.
+        // An empty pile means waiting for it to regrow, or picking another one next tick. An ant that can
+        // carry more fills up from the same pile, but doesn't wait for more to grow.
         if (ant.Arrived && ant.Cell == ant.TargetFood.Cell && sim.TakeFood(ant.TargetFood))
         {
-            ant.CarryingFood = true;
+            ant.CarriedFood = 1;
+            int capacity = sim.Stats(ant).Carry;
+            while (ant.CarriedFood < capacity && sim.TakeFood(ant.TargetFood))
+                ant.CarriedFood++;
             ant.CarriedFrom = ant.TargetFood;
             CarryHome(ant, sim);
         }
     }
 
-    // A pile with food, or the ordered pile while it regrows (the ant waits there).
-    private static bool WorthVisiting(Ant ant, FoodPile pile) =>
-        pile.Amount > 0 || (pile.IsRegrowing && ant.Order.FoodId == pile.Id);
-
-    // The ordered pile if it's worth visiting and reachable, otherwise the nearest pile with food.
-    private static FoodPile ChooseFood(Ant ant, Simulation sim)
+    // A known pile that we last saw with food, or, while regrowing, the one this ant chose to wait at because
+    // no known pile has food. Uses colony knowledge so fog of war is never leaked.
+    private static bool WorthVisiting(Ant ant, FoodPile pile, Simulation sim)
     {
-        if (ant.Order.FoodId is int id)
+        ColonyKnowledge knowledge = sim.Knowledge(ant.Team);
+        if (knowledge.Pile(pile.Id) is not KnownPile known)
+            return false;
+
+        if (known.Amount > 0)
+            return true;
+
+        return known.RegrowTicksLeft > 0 && ant.TargetFood == pile && !knowledge.Piles.Any(p => p.Amount > 0);
+    }
+
+    // The nearest pile with food, otherwise the one that has food again soonest.
+    private static FoodPile ChooseFood(Ant ant, Simulation sim) => NearestFood(ant, sim) ?? SoonestRegrowing(ant, sim);
+
+    // With no known food, the known pile that will have food again soonest after the ant gets there.
+    private static FoodPile SoonestRegrowing(Ant ant, Simulation sim)
+    {
+        ColonyKnowledge knowledge = sim.Knowledge(ant.Team);
+        Pathfinder pathfinder = sim.PathfinderFor(ant);
+        float speed = sim.Settings.AntSpeed * sim.Stats(ant).Speed;
+        FoodPile best = null;
+        float bestWait = float.MaxValue;
+
+        foreach (KnownPile known in knowledge.Piles.OrderBy(p => p.Id))
         {
-            FoodPile ordered = sim.FoodById(id);
-            if (ordered != null && WorthVisiting(ant, ordered) &&
-                !float.IsPositiveInfinity(sim.Pathfinder.TravelCost(ant.Cell, ordered.Cell)))
-                return ordered;
+            float regrowLeft = Math.Max(0, known.RegrowTicksLeft - (sim.Tick - known.SeenTick)) / (float)sim.Settings.TicksPerSecond;
+            float walk = pathfinder.TravelCost(ant.Cell, known.Cell) / speed;
+            float wait = Math.Max(walk, regrowLeft);
+            if (wait < bestWait - Simulation.TieTolerance)
+            {
+                bestWait = wait;
+                best = sim.FoodById(known.Id);
+            }
         }
 
-        return NearestFood(ant, sim);
+        return best;
     }
 
     private static FoodPile NearestFood(Ant ant, Simulation sim)
@@ -89,13 +106,15 @@ public static class GatherBehavior
         FoodPile best = null;
         float bestCost = float.MaxValue;
 
+        ColonyKnowledge knowledge = sim.Knowledge(ant.Team);
         foreach (FoodPile pile in sim.Food)
         {
-            if (pile.Amount <= 0)
+            // Only piles we know about and last saw with food.
+            if (knowledge.Pile(pile.Id) is not { Amount: > 0 })
                 continue;
 
-            float cost = sim.Pathfinder.TravelCost(ant.Cell, pile.Cell);
-            if (IsCloser(ant.Cell, pile.Cell, cost, best?.Cell, bestCost))
+            float cost = sim.PathfinderFor(ant).TravelCost(ant.Cell, pile.Cell);
+            if (Pathfinder.IsCloser(ant.Cell, pile.Cell, cost, best?.Cell, bestCost))
             {
                 bestCost = cost;
                 best = pile;
@@ -103,36 +122,5 @@ public static class GatherBehavior
         }
 
         return best;
-    }
-
-    private static Vector2I NearestCell(Vector2I from, List<Vector2I> cells, Pathfinder pathfinder)
-    {
-        Vector2I? best = null;
-        float bestCost = float.MaxValue;
-
-        foreach (Vector2I cell in cells)
-        {
-            float cost = pathfinder.TravelCost(from, cell);
-            if (IsCloser(from, cell, cost, best, bestCost))
-            {
-                bestCost = cost;
-                best = cell;
-            }
-        }
-
-        return best ?? cells[0];
-    }
-
-    // Near-equal path costs are broken by straight-line distance, which keeps mirrored sides identical.
-    private static bool IsCloser(Vector2I from, Vector2I candidate, float cost, Vector2I? best, float bestCost)
-    {
-        if (float.IsPositiveInfinity(cost))
-            return false;
-        if (best == null || cost < bestCost - Simulation.TieTolerance)
-            return true;
-        if (cost > bestCost + Simulation.TieTolerance)
-            return false;
-
-        return ((Vector2)from).DistanceSquaredTo(candidate) < ((Vector2)from).DistanceSquaredTo(best.Value);
     }
 }

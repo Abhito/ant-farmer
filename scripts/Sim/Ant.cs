@@ -3,31 +3,60 @@ using Godot;
 
 namespace AntFarmer.Sim;
 
-/// <summary>One ant: position, path, and what it carries. Its behavior decides what it does.</summary>
+/// <summary>One ant: type, health, position, path, and what it carries. Its behavior decides what it does.</summary>
 public class Ant
 {
     public int Id { get; }
     public Team Team { get; }
+    public AntType Type { get; }
 
-    public bool CarryingFood { get; set; }
+    public float Hp { get; set; }
+    public float MaxHp { get; }
+
+    // How much food it's carrying (at most its type's Carry).
+    public int CarriedFood { get; set; }
+    public bool CarryingFood => CarriedFood > 0;
     public FoodPile TargetFood { get; set; }
 
     // Where the carried food goes back to if the ant is killed.
     public FoodPile CarriedFrom { get; set; }
 
-    public RoleOrder Order { get; private set; } = RoleOrder.Gather();
-
-    // A role switch waiting until the ant reaches its nest.
-    public RoleOrder? PendingOrder { get; set; }
-    public string PendingReason { get; set; }
+    public RoleOrder Order { get; private set; }
 
     public Ant ChaseTarget { get; set; }
 
-    public int RespawnTicksLeft { get; set; }
+    // The pushing Breaker this ant is escorting, if any. It sticks with that one until it dies.
+    public Ant EscortedBreaker { get; set; }
+
+    // Where this ant is scouting to, if it's exploring.
+    public Vector2I? ExploreTarget { get; set; }
+
+    // Its own AI's last scored options, for logs and the inspector.
+    public Role? BestScoredAction { get; private set; }
+    public IReadOnlyList<(Role Action, float Score)> DecisionScores => _decisionScores;
+    private readonly List<(Role Action, float Score)> _decisionScores = new();
+
+    public string Thought => BestScoredAction is not Role best
+        ? ""
+        : $"{AntBrain.ActionName(best)}: {string.Join(", ", _decisionScores.ConvertAll(s => $"{AntBrain.ActionName(s.Action)} {s.Score:0.00}"))}";
+
+    public void SetDecision(Role best, List<(Role Action, float Score)> scores)
+    {
+        BestScoredAction = best;
+        _decisionScores.Clear();
+        _decisionScores.AddRange(scores);
+    }
+
+    public int OrderChangedTick { get; set; } = -1000;
+
+    // The tick it died, or -1 while alive.
+    public int DiedTick { get; set; } = -1;
+
     public int BiteCooldownLeft { get; set; }
     public int Kills { get; set; }
 
-    public bool IsDead => RespawnTicksLeft > 0;
+    // Dead ants stay dead.
+    public bool IsDead => Hp <= 0f;
 
     // The last cell the ant fully reached.
     public Vector2I Cell { get; private set; }
@@ -50,30 +79,43 @@ public class Ant
 
     private bool IsMidStep => _pathIndex < _path.Count && _stepProgress > 0f;
 
-    public Ant(int id, Team team, Vector2I cell)
+    public Ant(int id, Team team, AntType type, float hp, Vector2I cell)
     {
         Id = id;
         Team = team;
+        Type = type;
+        Hp = hp;
+        MaxHp = hp;
+        Order = AntTypes.DefaultOrder(type);
         Cell = cell;
         PreviousPosition = cell;
         PreviousCell = cell;
     }
 
-    /// <summary>Applies an order now and clears any waiting one. Returns true if the order changed.</summary>
+    /// <summary>Applies an order now. Returns true if the order changed.</summary>
     public bool SetOrder(RoleOrder order)
     {
-        PendingOrder = null;
-        PendingReason = null;
         if (order == Order)
             return false;
 
         Order = order;
         ChaseTarget = null;
+        ExploreTarget = null;
+        EscortedBreaker = null;
 
         if (!CarryingFood)
             TargetFood = null;
 
         return true;
+    }
+
+    /// <summary>
+    /// Heads for the nearest of these cells (a nest), unless it's already going to one of them.
+    /// </summary>
+    public void HeadForAny(List<Vector2I> cells, Pathfinder pathfinder)
+    {
+        if (Destination is not Vector2I goal || !cells.Contains(goal))
+            GoTo(pathfinder.NearestCell(Cell, cells), pathfinder);
     }
 
     /// <summary>Plans a path to the goal, finishing any half-taken step first.</summary>
@@ -99,28 +141,17 @@ public class Ant
         _pathIndex = 0;
     }
 
-    /// <summary>Removes the ant for a while. It keeps its order; the caller handles carried food.</summary>
-    public void Kill(int respawnTicks)
+    /// <summary>The ant dies where it stands. The caller handles carried food.</summary>
+    public void Kill()
     {
-        RespawnTicksLeft = System.Math.Max(1, respawnTicks);
-        CarryingFood = false;
+        Hp = 0f;
+        CarriedFood = 0;
         CarriedFrom = null;
         TargetFood = null;
         ChaseTarget = null;
+        ExploreTarget = null;
+        EscortedBreaker = null;
         Stop();
-    }
-
-    public void Respawn(Vector2I cell)
-    {
-        RespawnTicksLeft = 0;
-        BiteCooldownLeft = 0;
-        Cell = cell;
-        PreviousPosition = cell;
-        PreviousCell = cell;
-        Destination = null;
-        _path = new List<Vector2I>();
-        _pathIndex = 0;
-        _stepProgress = 0f;
     }
 
     // The ant stops at the end of its current step.

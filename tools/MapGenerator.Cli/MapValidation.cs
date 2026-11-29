@@ -4,9 +4,13 @@ using AntFarmer.Gen;
 
 internal static class MapValidation
 {
+    // A nest is a NestSize x NestSize block; NestHalf is the offset from its corner cell to its centre.
+    private const int NestCells = MapGenerator.NestSize * MapGenerator.NestSize;
+    private const double NestHalf = (MapGenerator.NestSize - 1) / 2.0;
+
     private static readonly string[] RuleColumns =
     [
-        "valid_characters_and_rows", "rock_border", "nests_are_2x2_and_far_enough", "no_rock_near_nests",
+        "valid_characters_and_rows", "rock_border", "nests_are_3x3_and_far_enough", "no_rock_near_nests",
         "nests_reach_each_other_and_food", "food_access_fair_within_20_percent", "food_count_and_nest_spacing",
         "open_ground_connected_90_percent", "dimensions_in_range",
     ];
@@ -160,7 +164,7 @@ internal static class MapValidation
             : double.NaN;
         report.Set("actual_nest_distance", nestDistance);
         report.Set("min_nest_distance_delta", double.IsNaN(nestDistance) ? null : nestDistance - parameters.MinNestDistance);
-        report.Rule("nests_are_2x2_and_far_enough",
+        report.Rule("nests_are_3x3_and_far_enough",
             redNestValid && blueNestValid && nestDistance >= parameters.MinNestDistance);
 
         bool noRockNearNests = redNestValid && blueNestValid &&
@@ -324,10 +328,11 @@ internal static class MapValidation
     private static bool TryGetNest(List<Point> nest, out Point origin)
     {
         origin = default;
-        if (nest.Count != 4) return false;
+        int size = MapGenerator.NestSize;
+        if (nest.Count != size * size) return false;
         int x = nest.Min(point => point.X);
         int y = nest.Min(point => point.Y);
-        if (nest.Any(point => point.X < x || point.X > x + 1 || point.Y < y || point.Y > y + 1))
+        if (nest.Any(point => point.X < x || point.X > x + size - 1 || point.Y < y || point.Y > y + size - 1))
             return false;
         origin = new Point(x, y);
         return true;
@@ -358,7 +363,7 @@ internal static class MapValidation
 
     private static double? MinimumFoodNestDistance(List<Point> food, List<Point> red, List<Point> blue)
     {
-        if (food.Count == 0 || red.Count != 4 || blue.Count != 4) return null;
+        if (food.Count == 0 || red.Count != NestCells || blue.Count != NestCells) return null;
         double minimum = double.PositiveInfinity;
         foreach (Point pile in food)
             foreach (Point nestCell in red.Concat(blue))
@@ -482,7 +487,7 @@ internal static class MapValidation
 
     private static double? ActualFoodBias(List<Point> food, List<Point> red, List<Point> blue, int width, int height)
     {
-        if (food.Count == 0 || red.Count != 4 || blue.Count != 4) return null;
+        if (food.Count == 0 || red.Count != NestCells || blue.Count != NestCells) return null;
         Point redOrigin = new(red.Min(point => point.X), red.Min(point => point.Y));
         Point blueOrigin = new(blue.Min(point => point.X), blue.Min(point => point.Y));
         double diagonal = Math.Sqrt((double)width * width + (double)height * height);
@@ -490,7 +495,7 @@ internal static class MapValidation
     }
 
     private static double DistanceToCenter(Point point, Point origin) =>
-        Math.Sqrt(Math.Pow(point.X - (origin.X + 0.5), 2) + Math.Pow(point.Y - (origin.Y + 0.5), 2));
+        Math.Sqrt(Math.Pow(point.X - (origin.X + NestHalf), 2) + Math.Pow(point.Y - (origin.Y + NestHalf), 2));
 
     private static double Distance(Point first, Point second) => Math.Sqrt(Math.Pow(first.X - second.X, 2) + Math.Pow(first.Y - second.Y, 2));
     private static string Format(double value) => value.ToString("0.####", CultureInfo.InvariantCulture);
