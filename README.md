@@ -34,7 +34,7 @@ If Godot asks you to choose an editor version, pick **4.7 .NET**. Opening the pr
 ## Run a match
 
 1. Click **Run Project** (or press **F5**). The main scene is `scenes/Main.tscn`.
-2. Two AI colonies, red and blue, play against each other. Each colony gathers food, spends it on ants, and wins by destroying the enemy nest; after 10 minutes, the side with more nest HP left wins. In the main scene red is the learning Commander and blue the scripted Economy opponent (change them on the **GameRunner** node). The rules, ant types and AI are described in [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md), [docs/ANTS.md](docs/ANTS.md) and [docs/AI.md](docs/AI.md). The main scene picks a new seed each run (**Randomize Seed**); turn that off to fix the seed, since the same seed replays the same match (unless **Keep learning** is on, since the Commander then starts with the weights it learned before).
+2. Two AI colonies, red and blue, play against each other. Each colony gathers food, spends it on ants, and wins by destroying the enemy nest; after 10 minutes, the side with more nest HP left wins. In the main scene red is the learning Commander and blue the scripted Baseline opponent (change them on the **GameRunner** node). The rules, ant types and AI are described in [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md), [docs/ANTS.md](docs/ANTS.md) and [docs/AI.md](docs/AI.md). The main scene plays seed 1 on `maps/arena.txt`; turn on **Randomize Seed** to get a new seed each run. The same seed replays the same match (unless **Keep learning** is on, since the Commander then starts with the weights it learned before).
 
 Controls (everything is on screen; keys are optional shortcuts):
 

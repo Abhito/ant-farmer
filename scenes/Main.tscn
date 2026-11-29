@@ -11,15 +11,11 @@
 
 [node name="GameRunner" type="Node" parent="." unique_id=233794383 node_paths=PackedStringArray("MapView", "AntView", "Hud", "FogView", "Camera")]
 script = ExtResource("1_runner")
-MapPath = "res://maps/arena_large.txt"
 MapView = NodePath("../MapView")
 AntView = NodePath("../AntView")
 Hud = NodePath("../Hud")
 FogView = NodePath("../FogView")
 Camera = NodePath("../Camera2D")
-Seed = 300
-RandomizeSeed = true
-BlueController = 2
 
 [node name="MapView" type="Node2D" parent="." unique_id=625746548]
 script = ExtResource("2_mapview")
