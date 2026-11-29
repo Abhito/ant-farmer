@@ -40,9 +40,9 @@ Pathfinder                    plain C# A* + lazy backward Dijkstra cost maps (O(
 | `Pathfinder.cs` | Plain C# A* and cached backward Dijkstra cost maps; exact O(1) octile cost and straight-line paths for flyers |
 | `ColonyKnowledge.cs` | Per-team fog of war: explored cells, seen-now cells, known piles, enemy nest knowledge, and remembered enemy sightings |
 | `Blackboard.cs` | Per-tick colony summary derived strictly from `ColonyKnowledge` and own ants |
-| `Ant.cs`, `AntType.cs`, `Role.cs`, `Stance.cs` | Ant state, six unit types, roles/orders, and colony stances |
+| `Ant.cs`, `AntType.cs`, `Role.cs`, `Stance.cs` | Ant state, seven unit types and their stats records, roles/orders, and colony stances |
 | `AntBrain.cs` | Per-ant utility AI with stance multipliers, hysteresis, and structured decision scores |
-| `*Behavior.cs`, `Combat.cs` | Per-role execution (`Gather`, `Defend`, `Intercept`, `AttackNest`, `Rally`, `Explore`, `Raid`, `Protect`, `StopPush`, `Watch`) and target-priority/combat helpers |
+| `*Behavior.cs`, `Combat.cs` | Per-role execution (`Gather`, `Defend`, `Intercept`, `AttackNest`, `Rally`, `Explore`, `Raid`, `StopPush`, `Watch`; Flee reuses `Rally` to run home) and target-priority/combat helpers |
 
 ### Team AI: `scripts/Sim/Ai/`
 
@@ -62,7 +62,7 @@ Pathfinder                    plain C# A* + lazy backward Dijkstra cost maps (O(
 | `AntView.cs`, `AntShapes.cs` | Seven unit shapes, health bars, selection/hover/sight rings, fading death marks, attack tracers/flashes |
 | `FogView.cs` | Per-team fog texture (unexplored, explored out of sight, visible) and fading remembered enemy outlines |
 | `MapCamera.cs` | Cursor-anchored zoom, click-vs-drag panning, ant following, and inspector inset clamping |
-| `Hud.cs`, `HudTopBar.cs`, `HudToolbar.cs`, `HudPanels.cs`, `HudInspector.cs`, `HudCommander.cs` | End-of-match banner, top bar (per-colony nest health bar, stance badge, ants, food, explored, build progress, and the clock), bottom controls toolbar, commander & legend panels, and live colony/ant score inspector (with the commander's stance chances, learned weights, recent rounds, build scores and army balance drawn as bars and chips) |
+| `Hud.cs`, `HudTopBar.cs`, `HudToolbar.cs`, `HudPanels.cs`, `HudInspector.cs`, `HudCommander.cs` | End-of-match banner, top bar (per colony: name and AI, nest health bar, stance badge, ants, food, explored, build progress; the clock in the middle), bottom controls toolbar, legend panel, and live colony/ant score inspector (with the commander's stance chances, learned weights, recent rounds, build scores and army balance drawn as bars and chips) |
 
 ## Game rules summary
 

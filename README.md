@@ -34,7 +34,7 @@ If Godot asks you to choose an editor version, pick **4.7 .NET**. Opening the pr
 ## Run a match
 
 1. Click **Run Project** (or press **F5**). The main scene is `scenes/Main.tscn`.
-2. Two AI colonies, red and blue, play against each other. Each colony gathers food, spends it on ants, and wins by destroying the enemy nest; after 10 minutes, the side with more nest HP left wins. By default red is the learning Commander and blue the scripted Baseline (change them on the **GameRunner** node). The rules, ant types and AI are described in [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md), [docs/ANTS.md](docs/ANTS.md) and [docs/AI.md](docs/AI.md). The same seed replays the same match.
+2. Two AI colonies, red and blue, play against each other. Each colony gathers food, spends it on ants, and wins by destroying the enemy nest; after 10 minutes, the side with more nest HP left wins. In the main scene red is the learning Commander and blue the scripted Economy opponent (change them on the **GameRunner** node). The rules, ant types and AI are described in [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md), [docs/ANTS.md](docs/ANTS.md) and [docs/AI.md](docs/AI.md). The main scene picks a new seed each run (**Randomize Seed**); turn that off to fix the seed, since the same seed replays the same match.
 
 Controls (everything is on screen; keys are optional shortcuts):
 
@@ -44,13 +44,13 @@ Controls (everything is on screen; keys are optional shortcuts):
 | **Drag** (any button) | Move around the map |
 | **Click a nest** | Open that colony: nest, food, what it's building, a list of all its ants grouped by type, and what its commander is doing and why |
 | **Click an ant** (on the map or in the list) | Show what it's doing, its stats, and how it scored each option. **Follow** keeps the camera on it; **‹** goes back to its colony |
-| **Toolbar** (bottom) | Pause, restart, speed (0.5× to 8×), fog of war view (off, red's, blue's), map choice and **New map**, **Fit view**, and the **Commanders** and **Legend** panels |
+| **Toolbar** (bottom) | Pause, restart, speed (0.5× to 8×), fog of war view (off, red's, blue's), map choice and **New map**, **Fit view**, and the **Legend** |
 
 | Key | Same as |
 |---|---|
 | **Space** / **R** | Pause / restart |
 | **F** | Cycle the fog of war view |
-| **C** / **L** | Commanders panel / legend |
+| **L** | Legend |
 | **Esc** | Close the inspector |
 | **N** / **1-4** | New map / generate with the Open, Caves, Highlands or Contested preset |
 
@@ -63,7 +63,7 @@ Every generated map goes through the validity checker before the match starts. A
 From the command line, add options after `--`:
 
 ```
-Godot_v4.7.2-stable_mono_win64_console.exe --headless --path . --fixed-fps 60 --quit-after 12000 res://scenes/Main.tscn -- map=Caves:7
+Godot_v4.7.2-stable_mono_win64_console.exe --headless --path . --fixed-fps 60 --quit-after 12000 res://scenes/Main.tscn -- map=Caves:7 sim_speed=3
 ```
 
 | Option | Meaning |
@@ -72,6 +72,11 @@ Godot_v4.7.2-stable_mono_win64_console.exe --headless --path . --fixed-fps 60 --
 | `raw` | Skip the generator's repair step |
 | `map_file=res://maps/arena_large.txt` | Play a map file |
 | `seed=12` | Match seed |
+| `red=Commander blue=Turtle` | Controller for each side |
+| `red_stance=assault` | Make that side Manual, holding this stance (`blue_stance` for blue) |
+| `ants=generalist:4,flyer:1` | Starting ants per side, by type |
+| `sim_speed=4` | Game seconds per real second |
+| `fog=red`, `legend`, `select=3`, `zoom=3` | Start with that fog view, the legend shown, something selected (an ant id, a colony such as `red`, or its first ant of a type such as `red:flyer`), or zoomed in |
 | `shot=out.png shot_at=35` | Save a screenshot at 35 s of game time, then quit (needs a window, so leave out `--headless`) |
 
 ## Generate and analyze maps
@@ -105,14 +110,14 @@ Select the **GameRunner** node in `scenes/Main.tscn` and edit its properties in 
 A full match can be played from the terminal in under a second. Results print to the console. Run this from the repository folder, using your own path to the Godot .NET **console** executable:
 
 ```
-Godot_v4.7.2-stable_mono_win64_console.exe --headless --path . --fixed-fps 60 --quit-after 12000 res://scenes/Main.tscn
+Godot_v4.7.2-stable_mono_win64_console.exe --headless --path . --fixed-fps 60 --quit-after 12000 res://scenes/Main.tscn -- sim_speed=3
 ```
 
 On macOS the executable is inside the app: `Godot_mono.app/Contents/MacOS/Godot` (use the path of your downloaded app).
 
-`--quit-after 12000` stops after 12,000 frames (200 seconds of game time at 60 frames per second), enough for a full match.
+`--quit-after 12000` stops after 12,000 frames, which is 200 seconds at 60 frames per second; `sim_speed=3` runs the game three times faster, so that covers a full 600 s match. Add other options after `--`, for example `-- sim_speed=3 seed=12 blue=Turtle`.
 
-## Run the evaluation (1,000 matches)
+## Run the evaluation (910 matches)
 
 Needs Python 3 and the .NET SDK. Close the Godot editor first (or run from a copy of the project folder), then from the repository folder:
 
@@ -125,7 +130,7 @@ It builds the project, plays the matches in parallel headless processes (about 3
 - `results/results.csv`: one row per match
 - `results/summary.md`: the tables (win rates with 95% confidence intervals, pile-size breakdown, ablations, side check)
 
-What the results show: [docs/EVALUATION.md](docs/EVALUATION.md). To redo the tables from an existing CSV: `python tools/summarize_results.py results/results.csv`. The list of matches is in `scripts/Tools/BatchRunner.cs`.
+What the results show: [docs/EVALUATION.md](docs/EVALUATION.md) (from an earlier version of the AI; rerun the evaluation for current numbers). To redo the tables from an existing CSV: `python tools/summarize_results.py results/results.csv`. The list of matches is in `scripts/Tools/BatchRunner.cs`.
 
 ## Attribution
 

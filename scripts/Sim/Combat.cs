@@ -20,10 +20,6 @@ public static class Combat
         }
     }
 
-    // The closest enemy this attacker is allowed to bite.
-    public static Ant NearestTarget(Simulation sim, Ant attacker, Vector2 point, float maxDistance = float.PositiveInfinity)
-        => NearestEnemy(sim, attacker.Team, point, maxDistance, other => sim.CanAttack(attacker, other));
-
     /// <summary>
     /// The enemy this attacker most wants to hit, within maxDistance of the point: the nearest, except that
     /// Breakers count as closer (they're the real threat) and, for a flyer, ants that can shoot back count

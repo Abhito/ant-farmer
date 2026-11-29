@@ -30,16 +30,16 @@ public static class AntBrain
         AntType.Worker => new[] { Role.Explore, Role.Gather, Role.Flee },
         AntType.Generalist or AntType.Autonomous => new[]
         {
-            Role.Explore, Role.Gather, Role.Flee, Role.Defend, Role.Protect, Role.Intercept, Role.Rally, Role.AttackNest,
+            Role.Explore, Role.Gather, Role.Flee, Role.Defend, Role.Intercept, Role.Rally, Role.AttackNest,
             Role.StopPush, Role.Watch,
         },
         AntType.Soldier => new[]
         {
-            Role.Defend, Role.Protect, Role.Intercept, Role.Rally, Role.Raid, Role.AttackNest, Role.StopPush, Role.Watch,
+            Role.Defend, Role.Intercept, Role.Rally, Role.Raid, Role.AttackNest, Role.StopPush, Role.Watch,
         },
         AntType.Flyer => new[]
         {
-            Role.Explore, Role.Flee, Role.Protect, Role.Intercept, Role.Rally, Role.Raid, Role.AttackNest, Role.StopPush,
+            Role.Explore, Role.Flee, Role.Intercept, Role.Rally, Role.Raid, Role.AttackNest, Role.StopPush,
             Role.Watch,
         },
         AntType.Breaker => new[] { Role.Rally, Role.AttackNest },
@@ -50,13 +50,13 @@ public static class AntBrain
     // How much each stance boosts or damps each action. 1 means no change.
     public static float StanceBias(Stance stance, Role action) => stance switch
     {
-        Stance.Explore => action switch { Role.Explore => 2f, Role.Protect => 0.8f, Role.Defend => 0.8f, Role.Rally => 0.5f, Role.Raid => 0.5f, Role.AttackNest => 0.2f, Role.StopPush => 0.6f, _ => 1f },
-        Stance.Expand => action switch { Role.Explore => 0.8f, Role.Gather => 1.5f, Role.Protect => 1.5f, Role.Rally => 0.5f, Role.Raid => 0.6f, Role.AttackNest => 0.2f, _ => 1f },
-        Stance.Defend => action switch { Role.Explore => 0.3f, Role.Defend => 2f, Role.Protect => 1.5f, Role.Intercept => 1.2f, Role.Rally => 0.3f, Role.Raid => 0.3f, Role.AttackNest => 0.1f, Role.StopPush => 1.2f, _ => 1f },
-        Stance.Amass => action switch { Role.Explore => 0.5f, Role.Protect => 0.8f, Role.Defend => 0.8f, Role.Rally => 2f, Role.Raid => 0.5f, Role.AttackNest => 0.2f, _ => 1f },
+        Stance.Explore => action switch { Role.Explore => 2f, Role.Defend => 0.8f, Role.Rally => 0.5f, Role.Raid => 0.5f, Role.AttackNest => 0.2f, Role.StopPush => 0.6f, _ => 1f },
+        Stance.Expand => action switch { Role.Explore => 0.8f, Role.Gather => 1.5f, Role.Rally => 0.5f, Role.Raid => 0.6f, Role.AttackNest => 0.2f, _ => 1f },
+        Stance.Defend => action switch { Role.Explore => 0.3f, Role.Defend => 2f, Role.Intercept => 1.2f, Role.Rally => 0.3f, Role.Raid => 0.3f, Role.AttackNest => 0.1f, Role.StopPush => 1.2f, _ => 1f },
+        Stance.Amass => action switch { Role.Explore => 0.5f, Role.Defend => 0.8f, Role.Rally => 2f, Role.Raid => 0.5f, Role.AttackNest => 0.2f, _ => 1f },
         Stance.Raid => action switch { Role.Explore => 0.6f, Role.Defend => 0.8f, Role.Rally => 0.5f, Role.Raid => 2f, Role.AttackNest => 0.3f, Role.StopPush => 0.6f, _ => 1f },
-        Stance.Assault => action switch { Role.Explore => 0.4f, Role.Gather => 0.8f, Role.Protect => 0.6f, Role.Defend => 0.6f, Role.Intercept => 1.2f, Role.Rally => 0.6f, Role.Raid => 0.6f, Role.AttackNest => 2f, Role.StopPush => 0.3f, _ => 1f },
-        Stance.Intercept => action switch { Role.Explore => 0.3f, Role.Gather => 0.6f, Role.Protect => 0.8f, Role.Defend => 0.8f, Role.Intercept => 1.2f, Role.Rally => 0.3f, Role.Raid => 0.3f, Role.AttackNest => 0.1f, Role.StopPush => 2.5f, _ => 1f },
+        Stance.Assault => action switch { Role.Explore => 0.4f, Role.Gather => 0.8f, Role.Defend => 0.6f, Role.Intercept => 1.2f, Role.Rally => 0.6f, Role.Raid => 0.6f, Role.AttackNest => 2f, Role.StopPush => 0.3f, _ => 1f },
+        Stance.Intercept => action switch { Role.Explore => 0.3f, Role.Gather => 0.6f, Role.Defend => 0.8f, Role.Intercept => 1.2f, Role.Rally => 0.3f, Role.Raid => 0.3f, Role.AttackNest => 0.1f, Role.StopPush => 2.5f, _ => 1f },
         _ => 1f,
     };
 
@@ -139,7 +139,6 @@ public static class AntBrain
     public static string ActionName(Role action) => action switch
     {
         Role.Defend => "guard",
-        Role.Protect => "protect gatherers",
         Role.Intercept => "fight",
         Role.Rally => "join group",
         Role.AttackNest => "attack nest",
@@ -167,10 +166,6 @@ public static class AntBrain
                        + 0.3f * c.Board.DangerLevel,
 
         Role.Intercept => FightScore(c),
-
-        // Protecting the gatherers grows with our Workers lost away from home. Ants that can hit flyers
-        // (most raiders are flyers) are keener.
-        Role.Protect => c.ProtectAllowed ? c.Board.RaidLevel * (c.CanHitFlyers ? 0.8f : 0.5f) : 0f,
 
         Role.Rally => c.Ant.Type == AntType.Breaker ? 0.5f : 0.4f,
 
@@ -253,8 +248,6 @@ public static class AntBrain
         public readonly float HpFraction;
         public readonly bool Fights;
         public readonly int MaxRescouts;
-        public readonly bool CanHitFlyers;
-        public readonly bool ProtectAllowed;
 
         // Our fighting strength nearby as a share of all fighting strength nearby. 1 with no enemies near.
         public readonly float Odds;
@@ -280,8 +273,6 @@ public static class AntBrain
             HpFraction = ant.Hp / ant.MaxHp;
             Fights = Stats.AntDamage > 0f;
             MaxRescouts = sim.Settings.MaxRescouts;
-            CanHitFlyers = Fights && sim.Settings.IsRanged(ant.Type);
-            ProtectAllowed = sim.Settings.ProtectAction;
             NearBoost = sim.Settings.StopPushNearBoost;
             InStrikeGroup = ant.PreviousPosition.DistanceTo(Board.RallyPoint) <= sim.Settings.StrikeGroupRadius;
             PushProximity = Board.PushBreakers > 0

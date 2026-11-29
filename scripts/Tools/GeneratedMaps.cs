@@ -6,21 +6,12 @@ namespace AntFarmer.Tools;
 
 /// <summary>
 /// Makes generated maps the same way the game does: generate, run the validity check, and if the map
-/// fails, try the next seed. Also holds the fixed set of generated maps used for testing the AI.
+/// fails, try the next seed.
 /// </summary>
 public static class GeneratedMaps
 {
     // A map that fails the validity check is thrown away and the next seed is tried, up to this many times.
     public const int MaxAttempts = 20;
-
-    // The generated maps the AI is tested on: one open map, one with caves and chokepoints, and one with
-    // the food concentrated in the contested middle. All three pass the validity check at these seeds.
-    public static readonly IReadOnlyList<(MapPreset Preset, int Seed)> TestMaps = new[]
-    {
-        (MapPreset.Open, 7),
-        (MapPreset.Caves, 7),
-        (MapPreset.Contested, 7),
-    };
 
     public static GenParams Params(MapPreset preset) => preset switch
     {

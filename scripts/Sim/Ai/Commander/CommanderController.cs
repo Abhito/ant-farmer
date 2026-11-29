@@ -18,13 +18,15 @@ public class CommanderController : ITeamController
 {
     public string Name => (Learning ? "Commander" : "Commander, no learning") + (Builder.UseAutonomous ? ", autonomous" : "");
 
-    // Off: the weights stay where they started, so stances are picked at random among the valid ones.
+    // Off: the weights stay where they started, so only the situation factor shapes the draw among the valid ones.
     public bool Learning { get; init; } = true;
 
     public StanceWeights Weights { get; } = new();
     public BuildUtility Builder { get; init; } = new();
 
     public float RoundSeconds { get; init; } = 20f;
+    // An Assault whose Breakers never set off gives up after this long. Once they have, it lasts until the
+    // push is over, so the escorts don't leave mid-push.
     public float AssaultSeconds { get; init; } = 45f;
     public float MinStanceSeconds { get; init; } = 10f;
 
@@ -82,6 +84,9 @@ public class CommanderController : ITeamController
 
     // How long a round of this stance lasts at most.
     public float RoundLength(Stance stance) => stance == Stance.Assault ? AssaultSeconds : RoundSeconds;
+
+    // The current round is an Assault whose Breakers have set off: it lasts until the push is over.
+    public bool AssaultPushing => _round is { Stance: Stance.Assault, OurPushStarted: true };
     private int _rounds;
     private Random _rng;
     private readonly Queue<(float Time, int Deliveries)> _deliveryHistory = new();
@@ -178,6 +183,8 @@ public class CommanderController : ITeamController
             Stance.Explore when !ExploreAllowed(world) => true,
             // The breakers are spent.
             Stance.Assault when world.Board.MyBreakers == 0 => true,
+            // The push is underway: no time limit (it ends above, once the push is over).
+            Stance.Assault when _round.OurPushStarted => false,
             Stance.Assault => length >= AssaultSeconds,
             _ => length >= RoundSeconds,
         };

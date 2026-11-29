@@ -90,9 +90,8 @@ public class Simulation
     private readonly Dictionary<Team, ColonyKnowledge> _knowledge = new();
     private readonly Dictionary<Team, Blackboard> _blackboards = new();
 
-    // Each side's stance. A side's ants run their own AI once its controller has set a stance.
+    // Each side's stance: Explore until its controller sets one.
     private readonly Dictionary<Team, Stance> _stance = new() { [Team.Red] = Sim.Stance.Explore, [Team.Blue] = Sim.Stance.Explore };
-    private readonly Dictionary<Team, bool> _antAi = new() { [Team.Red] = false, [Team.Blue] = false };
 
     public event Action<Simulation, Team, Stance, string> StanceChanged;
 
@@ -171,11 +170,8 @@ public class Simulation
 
     public Stance Stance(Team team) => _stance[team];
 
-    public bool UsesAntAi(Team team) => _antAi[team];
-
     public void SetStance(Team team, Stance stance, string reason = null)
     {
-        _antAi[team] = true;
         _stanceReason[team] = reason ?? "";
         if (_stance[team] == stance)
             return;
@@ -291,7 +287,7 @@ public class Simulation
                 ant.BiteCooldownLeft--;
 
             // Each ant rethinks every decision period, spread across ticks by id.
-            if (_antAi[ant.Team] && (Tick + ant.Id) % Settings.DecisionTicks == 0)
+            if ((Tick + ant.Id) % Settings.DecisionTicks == 0)
                 AntBrain.Decide(ant, this);
 
             float speed = distancePerTick * Stats(ant).Speed * (ant.CarryingFood ? Stats(ant).CarrySpeed : 1f);
@@ -340,9 +336,6 @@ public class Simulation
             case Role.Raid:
                 RaidBehavior.Update(ant, this);
                 break;
-            case Role.Protect:
-                ProtectBehavior.Update(ant, this);
-                break;
             case Role.StopPush:
                 StopPushBehavior.Update(ant, this);
                 break;
@@ -352,7 +345,8 @@ public class Simulation
         }
     }
 
-    // Null leaves the side's ants on their current orders.
+    // Null removes the side's controller: its stance and builds stop changing, and its ants keep choosing
+    // their own actions under the last stance.
     public void SetController(Team team, ITeamController controller)
     {
         if (controller == null)
@@ -376,9 +370,6 @@ public class Simulation
             TeamOrders orders = controller.Decide(snapshots[team]);
             if (orders.Stance is Stance stance)
                 SetStance(team, stance, orders.StanceReason);
-            if (!_antAi[team])
-                foreach (AntCommand command in orders.Commands)
-                    GiveOrder(team, command.AntId, command.Order, command.Reason);
             foreach (BuildRequest build in orders.Builds)
                 RequestBuild(team, build.Type, build.Reason);
         }

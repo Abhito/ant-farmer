@@ -123,16 +123,16 @@ public partial class Hud
         Color color = MapView.TeamColor(team);
         _cmdTitle.Text = $"COMMANDER  ·  {ControllerName(team)}";
         var commander = _sim.Controller(team) as CommanderController;
-        bool steered = _sim.UsesAntAi(team);
 
         // Stance and round.
-        _cmdBadge.Visible = steered;
         Stance stance = _sim.Stance(team);
         _cmdStance.Text = stance.ToString().ToUpper();
         ((StyleBoxFlat)_cmdBadge.GetThemeStylebox("panel")).BgColor = color.Darkened(0.45f) with { A = 0.9f };
         _cmdBadge.TooltipText = $"{stance}: {StanceMeaning(stance)}";
         if (commander != null && commander.InEmergency)
             _cmdRound.Text = "emergency override";
+        else if (commander != null && commander.AssaultPushing)
+            _cmdRound.Text = $"round {commander.RoundNumber}  ·  until the push ends";
         else if (commander != null && commander.RoundNumber > 0)
         {
             float left = commander.RoundLength(stance) - (_sim.ElapsedSeconds - commander.RoundStart);
@@ -141,8 +141,7 @@ public partial class Hud
         else
             _cmdRound.Text = "";
 
-        _cmdWhy.Text = !steered ? "No stance yet."
-            : commander == null ? Shorten(_sim.StanceReason(team))
+        _cmdWhy.Text = commander == null ? Shorten(_sim.StanceReason(team))
             : commander.InEmergency ? "Enemies at our nest outmatch our fighters there, so everyone defends."
             : commander.LastPickChances.Count == 0 ? "Every match starts with a scouting round."
             : Capitalized(StanceMeaning(stance)) + ".";

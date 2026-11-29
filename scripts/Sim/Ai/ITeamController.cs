@@ -3,27 +3,23 @@ using System.Collections.Generic;
 namespace AntFarmer.Sim.Ai;
 
 // Reason is only used for logging.
-public readonly record struct AntCommand(int AntId, RoleOrder Order, string Reason = null);
-
 public readonly record struct BuildRequest(AntType Type, string Reason = null);
 
-/// <summary>What a team's AI decided this turn: orders for its ants or a stance, and ants to add to the build queue.</summary>
+/// <summary>What a team's AI decided this turn: the colony's stance, and ants to add to the build queue.</summary>
 public class TeamOrders
 {
-    public List<AntCommand> Commands { get; } = new();
-
     // Requests the team can't pay for, or that would go over the cap, are skipped.
     public List<BuildRequest> Builds { get; } = new();
 
-    // Set to steer the colony by stance. Once a side has set a stance, its ants choose their own actions
-    // and per-ant Commands are ignored. The reason is only used for logging.
+    // The colony's stance. Its ants choose their own actions, weighted by it. Left unset, the stance stays
+    // as it was. The reason goes to the logs, and the HUD shows it for scripted controllers.
     public Stance? Stance { get; set; }
     public string StanceReason { get; set; }
 }
 
 /// <summary>
-/// A team's AI. Decide is called every DecisionSeconds.
-/// Ants left out keep their current order.
+/// A team's AI. Decide is called every DecisionSeconds. It steers only through the stance and what to
+/// build; each ant decides for itself (AntBrain).
 /// </summary>
 public interface ITeamController
 {

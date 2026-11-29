@@ -27,8 +27,8 @@ public enum MapPreset
 
 /// <summary>
 /// Main scene: runs the simulation on a fixed clock and draws it. Everything is on the HUD's toolbar and
-/// inspector; the keys are shortcuts: R restarts, Space pauses, F cycles the fog view, C and L show the
-/// commander and legend panels, Esc clears the selection, N makes a new generated map, 1-4 pick the preset.
+/// inspector; the keys are shortcuts: R restarts, Space pauses, F cycles the fog view, L shows the legend,
+/// Esc clears the selection, N makes a new generated map, 1-4 pick the preset.
 /// </summary>
 public partial class GameRunner : Node
 {
@@ -302,9 +302,6 @@ public partial class GameRunner : Node
             case Key.F:
                 SetFogTeam(FogView.Team switch { null => Team.Red, Team.Red => Team.Blue, _ => null });
                 break;
-            case Key.C:
-                Hud.ShowCommanders = !Hud.ShowCommanders;
-                break;
             case Key.L:
                 Hud.ShowLegend = !Hud.ShowLegend;
                 break;
@@ -549,6 +546,7 @@ public partial class GameRunner : Node
                     break;
                 case "seed":
                     Seed = int.Parse(value);
+                    RandomizeSeed = false;
                     break;
                 case "red":
                     RedController = Enum.Parse<ControllerKind>(value, ignoreCase: true);

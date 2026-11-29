@@ -1,90 +1,24 @@
-using System.Linq;
 using AntFarmer.Sim;
-using AntFarmer.Sim.Ai.Commander;
 using Godot;
 
 namespace AntFarmer.View;
 
 /// <summary>
-/// The HUD's explanation panels on the right: what each commander is doing and why, and the legend of ant
-/// shapes. Both are switched on from the toolbar.
+/// The legend of ant shapes, in the bottom right corner, switched on from the toolbar.
 /// </summary>
 public partial class Hud
 {
-    public const float PanelWidth = 430f;
-
-    public bool ShowCommanders { get; set; }
     public bool ShowLegend { get; set; }
 
-    private Label _redCommander;
-    private Label _blueCommander;
-    private Control _redCommanderPanel;
-    private Control _blueCommanderPanel;
     private Control _legendPanel;
 
-    private void BuildPanels()
-    {
-        (_redCommanderPanel, _redCommander) = MakePanel(HorizontalAlignment.Left);
-        (_blueCommanderPanel, _blueCommander) = MakePanel(HorizontalAlignment.Left);
-        _legendPanel = WrapInPanel(new Legend());
-    }
+    private void BuildPanels() => _legendPanel = WrapInPanel(new Legend());
 
     private void UpdatePanels()
     {
-        _redCommanderPanel.Visible = ShowCommanders;
-        _blueCommanderPanel.Visible = ShowCommanders;
-        if (ShowCommanders)
-        {
-            _redCommander.Text = CommanderText(Team.Red);
-            _blueCommander.Text = CommanderText(Team.Blue);
-        }
-
         _legendPanel.Visible = ShowLegend;
-
-        // Stacked against the right edge (the inspector uses the left), as their text grows and shrinks.
         Vector2 view = GetViewport().GetVisibleRect().Size;
-        _redCommanderPanel.Position = new Vector2(view.X - _redCommanderPanel.Size.X - 10, BarHeight + 8);
-        _blueCommanderPanel.Position = new Vector2(view.X - _blueCommanderPanel.Size.X - 10,
-            _redCommanderPanel.Position.Y + _redCommanderPanel.Size.Y + 8);
         _legendPanel.Position = view - _legendPanel.Size - new Vector2(10, BottomMargin + 10);
-    }
-
-    private string CommanderText(Team team) => $"{team.ToString().ToUpper()}  ·  {CommanderDetails(team)}";
-
-    // The stance and why, the last build and why, the learned weights, and what the colony knows.
-    private string CommanderDetails(Team team)
-    {
-        if (!_sim.UsesAntAi(team))
-            return "no stance yet";
-
-        string text = $"stance {_sim.Stance(team).ToString().ToUpper()}\n" +
-                      $"why: {_sim.StanceReason(team)}";
-
-        if (_sim.LastBuild(team) is { } build)
-            text += $"\nbuilt a {build.Type.ToString().ToLower()} at {build.Time:0} s: {build.Reason}";
-
-        if (_sim.Controller(team) is CommanderController commander)
-        {
-            text += $"\nlearned weights: {commander.Weights}";
-            if (commander.History.Count > 0)
-            {
-                var last = commander.History[^1];
-                text += $"\nlast round: {last.Stance} scored {last.Fitness:0.00} (gain {last.Gain:0})";
-            }
-        }
-
-        Blackboard board = _sim.Blackboard(team);
-        text += $"\nknows: {_sim.Knowledge(team).Piles.Count} piles, enemy nest {(board.EnemyNestKnown ? "found" : "not found")}, " +
-                $"enemy army ~{board.EnemyArmyRecent:0} vs ours {board.MyArmyValue:0}";
-        return text;
-    }
-
-    private (Control Panel, Label Text) MakePanel(HorizontalAlignment align)
-    {
-        Label label = MakeLabel(13, Colors.White, align);
-        label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        label.CustomMinimumSize = new Vector2(PanelWidth - 24, 0);
-        return (WrapInPanel(label), label);
     }
 
     private Control WrapInPanel(Control content)

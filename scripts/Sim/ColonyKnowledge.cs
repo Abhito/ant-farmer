@@ -79,8 +79,6 @@ public class ColonyKnowledge
 
     public bool IsVisible(int enemyId) => _visibleNow.Contains(enemyId);
 
-    public bool KnowsPile(int pileId) => _piles.ContainsKey(pileId);
-
     public KnownPile? Pile(int pileId) => _piles.TryGetValue(pileId, out KnownPile pile) ? pile : null;
 
     // Seconds since we last saw this enemy.
@@ -252,8 +250,6 @@ public class ColonyKnowledge
         _exploreExhausted.Add(ant.Id);
         return null;
     }
-
-    public void ReleaseExploreTarget(int antId) => _exploreTargets.Remove(antId);
 
     private Vector2I Claim(int antId, Vector2I cell)
     {

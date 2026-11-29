@@ -154,14 +154,9 @@ public partial class Hud
             card.HpFill.BgColor = now < card.FlashUntil ? color.Lerp(Colors.White, 0.6f) : color;
             card.HpText.Text = $"Nest  {Mathf.CeilToInt(hp)} / {max:0}";
 
-            bool steered = _sim.UsesAntAi(team);
-            card.StanceBadge.Visible = steered;
-            if (steered)
-            {
-                Stance stance = _sim.Stance(team);
-                card.Stance.Text = stance.ToString().ToUpper();
-                card.StanceBadge.TooltipText = $"{stance}: {StanceMeaning(stance)}";
-            }
+            Stance stance = _sim.Stance(team);
+            card.Stance.Text = stance.ToString().ToUpper();
+            card.StanceBadge.TooltipText = $"{stance}: {StanceMeaning(stance)}";
 
             card.Ants.Text = $"{_sim.AliveCount(team)} ants";
             card.Food.Text = $"{_sim.FoodBank[team]} food";
@@ -189,8 +184,8 @@ public partial class Hud
     private static string StanceMeaning(Stance stance) => stance switch
     {
         Stance.Explore => "scouting for food and the enemy nest",
-        Stance.Expand => "gathering, with fighters guarding the gatherers",
-        Stance.Defend => "everyone who can fight stays near the nest",
+        Stance.Expand => "gathering, while fighters stay on guard at home",
+        Stance.Defend => "fighters guard the nest; Generalists keep gathering until there's a threat",
         Stance.Amass => "building up a strike group at the rally point",
         Stance.Raid => "hunting the enemy's gatherers",
         Stance.Assault => "the Breakers push for the enemy nest, the rest escort them",

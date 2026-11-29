@@ -40,7 +40,8 @@ public class MatchSettings
     // At most this many ants re-scout the enemy nest at once.
     public int MaxRescouts = 2;
 
-    // Our gatherers killed away from home within this long count as a raid on our economy.
+    // Where one of our gatherers was killed away from home within this long, other gatherers avoid piles
+    // nearby (Blackboard.RaidedSpot).
     public float RaidMemorySeconds = 30f;
 
     // The strike group gathers between the nests, this far outside the enemy's guard area (a Soldier's
@@ -82,15 +83,9 @@ public class MatchSettings
     public float BreakerPriority = 4f;
     public float ShootsBackPenalty = 4f;
 
-    // Switches for comparing parts of the AI. They apply to both sides.
+    // A switch for measuring part of the AI. It applies to both sides.
     // Odds count only our ants that can hit the enemies present (only ranged ones against flyers).
     public bool FlyerAwareOdds = true;
-    // Raid protection, off by default: in testing it made the AI more cautious (fewer attacks, fewer wins)
-    // without fixing the Raider matchup. Kept so the batch runs can test it.
-    // Ants can choose Protect (cover gatherers where they're being raided).
-    public bool ProtectAction = false;
-    // The commander's Soldier score rises when our gatherers are being raided.
-    public bool RaidSoldierBoost = false;
 
     // Living ants plus ants waiting to be built.
     public int PopulationCap = 50;
@@ -170,7 +165,7 @@ public class MatchSettings
     public float MinDefendLeash = 12f;
     public float MaxDefendLeash = 16f;
 
-    // How often each side's AI gives new orders, and how often each ant rethinks (spread across ticks).
+    // How often each side's AI sets its stance and builds, and how often each ant rethinks (spread across ticks).
     public float DecisionSeconds = 0.5f;
 
     // An ant keeps a new choice at least this long unless something much better comes up.

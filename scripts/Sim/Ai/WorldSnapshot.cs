@@ -77,33 +77,9 @@ public class WorldSnapshot
     // How far guarding soldiers may go from their nest this match (rolled from the seed).
     public float DefendLeash { get; private init; }
 
-    private Pathfinder _pathfinder;
     private ColonyKnowledge _knowledge;
-    private readonly Dictionary<(Vector2I, Vector2I), float> _pathCosts = new();
 
     public bool IsExplored(Vector2I cell) => _knowledge.IsExplored(cell);
-
-    public int MyCarriers => MyAnts.Count(a => a.Carrying);
-    public int EnemyCarriers => EnemyAnts.Count(a => a.Carrying);
-
-    /// <summary>Walking cost between two cells, cached. Infinity if there is no path.</summary>
-    public float PathCost(Vector2I from, Vector2I to)
-    {
-        if (from == to)
-            return 0f;
-
-        if (!_pathCosts.TryGetValue((from, to), out float cost))
-        {
-            cost = _pathfinder.TravelCost(from, to);
-            _pathCosts[(from, to)] = cost;
-        }
-
-        return cost;
-    }
-
-    public float CostHome(AntInfo ant) => MyNest.Min(cell => PathCost(ant.Cell, cell));
-
-    public float DistanceFromMyNest(Vector2 point) => MyNest.Min(cell => point.DistanceTo(cell));
 
     public static WorldSnapshot Capture(Simulation sim, Team team)
     {
@@ -148,7 +124,6 @@ public class WorldSnapshot
             Map = sim.Map,
             Settings = sim.Settings,
             DefendLeash = sim.DefendLeash,
-            _pathfinder = sim.Pathfinder,
             _knowledge = knowledge,
         };
     }

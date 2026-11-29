@@ -20,7 +20,7 @@ The team AI never micromanages individual ants. It sets the colony's **stance** 
 `WorldSnapshot` is a read-only view of what the team knows at the start of the tick:
 - Own nest HP, food bank, build queue, population, deliveries, kills, and all own ants (`MyAnts`).
 - Fog-of-war knowledge (`EnemyAnts` seen or remembered, `Food` piles found, `EnemyNestKnown`, last-seen `EnemyNestHp`, `ExploredFraction`).
-- The colony's `Board` (`Blackboard`), which precomputes army values, threats at home, push tracking, raid losses, and staging points strictly from colony knowledge.
+- The colony's `Board` (`Blackboard`), which precomputes army values, threats at home, push tracking, the latest raided spot, the colony scale, and staging points strictly from colony knowledge.
 
 The enemy's food bank, build queue, and unseen ants are never exposed.
 
@@ -37,7 +37,7 @@ The enemy's food bank, build queue, and unseen ants are never exposed.
 
 ## Tuning or extending the Commander
 
-- **Building (`scripts/Sim/Ai/Commander/BuildUtility.cs`):** Adjust response curves or stance bonuses in `Choose`. Keep scores roughly in `0..1` so stance bonuses (`+0.3`) stay meaningful.
+- **Building (`scripts/Sim/Ai/Commander/BuildUtility.cs`):** Adjust response curves or stance bonuses in `Choose`. Keep scores roughly in `0..1` so stance bonuses (`+0.3`) stay meaningful. Multiply any fixed count by `Blackboard.ColonyScale`, as the existing ones are, so the rule still holds with a higher population cap.
 - **Stances (`scripts/Sim/Ai/Commander/CommanderController.cs` & `StanceWeights.cs`):**
   - `AllowedStances` gates stances that make sense right now.
   - `SituationFactor` scales learned weights based on live blackboard facts (home danger, army danger, staged Breakers, enemy push closeness).
@@ -50,10 +50,23 @@ The enemy's food bank, build queue, and unseen ants are never exposed.
 3. Dispatch it in `Simulation.RunBehavior`.
 4. Add it to `AntBrain.Actions`, `StanceBias`, `ActionName`, and `Score` in `scripts/Sim/AntBrain.cs`, and add a readable label in `HudInspector.Describe`.
 
+## Adding a new stance
+
+1. Add the enum value in `scripts/Sim/Stance.cs`. `StanceWeights` sizes itself from the enum, so the new stance starts at weight 100.
+2. Give it a row in `AntBrain.StanceBias`, and a favoured type in `BuildUtility.Choose`.
+3. Say when it's allowed in `CommanderController.AllowedStances`, and add a `SituationFactor` or a special round end in `RoundOver` if it needs one.
+4. Add a short meaning in `HudTopBar.StanceMeaning`.
+
+## Adding a new ant type
+
+1. Add the enum value in `scripts/Sim/AntType.cs` and its `DefaultOrder`, its stats in `MatchSettings` (and `MatchSettings.Stats`).
+2. List its actions in `AntBrain.Actions`, and give it a build score in `BuildUtility.Choose`.
+3. Give it a shape in `View/AntShapes.cs`, a legend row in `HudPanels.cs`, a blurb in `HudInspector.TypeBlurb`, and a starting-count property on `GameRunner`.
+
 ## Testing
 
-The same seed replays identically, but seeds and maps vary a lot. Test across multiple seeds, both sides (`Red` and `Blue`), and multiple map presets (`Open`, `Caves`, `Contested`).
+The same seed replays identically, but seeds and maps vary a lot. Test across multiple seeds, both sides (`Red` and `Blue`), and multiple map presets (`Open`, `Caves`, `Highlands`, `Contested`).
 
-- **In the editor:** pick controllers on `GameRunner`, press **F5**, click nests/ants to inspect live scores, and press **C** for commander weights or **F** to verify fog of war.
-- **Headless:** run `scenes/Main.tscn` with `--headless --path . --fixed-fps 60 --quit-after 12000 res://scenes/Main.tscn -- map=Caves:7 red=Commander blue=Turtle seed=1`.
+- **In the editor:** pick controllers on `GameRunner`, press **F5**, click an ant to inspect its live scores or a nest to see the commander's stance chances, learned weights, recent rounds and build scores, and press **F** to verify fog of war.
+- **Headless:** run `scenes/Main.tscn` with `--headless --path . --fixed-fps 60 --quit-after 12000 res://scenes/Main.tscn -- map=Caves:7 red=Commander blue=Turtle seed=1 sim_speed=3` (12,000 frames at 3x speed covers a full 600 s match).
 - **Batch evaluation:** see `scripts/Tools/BatchRunner.cs` and `tools/run_evaluation.py`.

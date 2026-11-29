@@ -153,18 +153,6 @@ public class Pathfinder
         return ((Vector2)from).DistanceSquaredTo(candidate) < ((Vector2)from).DistanceSquaredTo(best.Value);
     }
 
-    public float PathCost(Vector2I from, IReadOnlyList<Vector2I> path)
-    {
-        float cost = 0f;
-        Vector2I current = from;
-        foreach (Vector2I next in path)
-        {
-            cost += MoveCost(current, next);
-            current = next;
-        }
-        return cost;
-    }
-
     /// <summary>The walkable cell nearest a point, searching outward a few cells. The rounded point if none.</summary>
     public Vector2I NearestWalkable(Vector2 point, int searchRadius = 6)
     {

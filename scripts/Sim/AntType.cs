@@ -6,7 +6,7 @@ public enum AntType
     Worker,      // fast gatherer, never fights
     Generalist,  // gathers, guards or fights; average at everything
     Soldier,     // strong ranged fighter, can't gather
-    Autonomous,  // a better, ranged generalist that makes its own choices
+    Autonomous,  // a Generalist that ignores the stance and makes its own choices
     Flyer,       // flies over terrain, ranged, raids workers
     Breaker,     // slow, hits the nest hard, can't fight ants
     Bomber,      // explodes on its first bite, hurting every enemy ground ant nearby; dies doing it

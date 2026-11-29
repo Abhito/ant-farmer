@@ -38,11 +38,11 @@ Worked out once per tick from what the colony knows (Millington §5.9). Army siz
 | Danger | Recent enemy army ÷ our army (every ant but Workers). Above 1, they look stronger than us. **Danger level** turns it into 0 to 1: 0 when we're at least as strong, 1 when they're twice as strong or more |
 | Home danger | Enemy ants (not workers) seen in the last 10 s inside our guard area or up to 8 cells outside it (and not at their own base), divided by our army (0 to 1) |
 | Our push / Enemy push | Our pushing Breakers (and their center), and enemy Breakers seen outside their own base in the last 10 s (center, escorted value, and closeness 0–1 to our nest) |
-| Forward rally / Watch point | Walkable points on the straight line between the nests, each 8 cells outside the enemy's guard area but no farther from home than a share of the way: 40% for the rally point (where Amass and Assault stage the strike group) and 50% for the single lookout, which stands farther out to see pushes early. Our nest if the nests are too close. Placed once, when the enemy nest is found |
+| Forward rally / Watch point | Walkable points on the straight line between the nests, each 8 cells outside the enemy's guard area but no farther from home than a share of the way: 40% for the rally point (where Amass and Assault stage the strike group; in other stances the rally point is our nest) and 50% for the single lookout, which stands farther out to see pushes early. Our nest if the nests are too close. Placed once, when the enemy nest is found |
 | Since the enemy nest was seen | Seconds since any of our ants last had the enemy nest in sight |
 | Re-scout needed | The enemy nest is known but hasn't been seen for over 60 s, so what we know about their army is out of date |
 | Explorers | Our ants exploring right now |
-| Gatherers lost away, raided spot | Our gatherers (Workers, Generalists, Autonomous ants) killed outside our guard area in the last 30 s, and where the latest one fell. **Raid level** = that count ÷ 2, at most 1 |
+| Raided spot | Where the latest of our gatherers (Workers, Generalists, Autonomous ants) killed outside our guard area in the last 30 s fell. Gatherers steer clear of piles near it |
 | Known food | Piles we've found, with food or regrowing |
 | Enemy nest known | Whether we've seen it |
 | Enemy gatherers | Enemy workers and food carriers we see or remember: raid targets |
@@ -63,28 +63,26 @@ Each ant rethinks every 0.5 s, spread across ticks so they don't all think at on
 | Gather | ✓ | ✓ | | ✓ | | | |
 | Flee home | ✓ | ✓ | | ✓ | ✓ | | ✓ |
 | Guard the nest | | ✓ | ✓ | ✓ | | | ✓ |
-| Protect gatherers | | ✓ | ✓ | ✓ | ✓ | | |
 | Fight | | ✓ | ✓ | ✓ | ✓ | | ✓ |
 | Join the group | | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Raid | | | ✓ | | ✓ | | |
 | Attack the nest | | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Stop push | | ✓ | ✓ | ✓ | ✓ | | ✓ |
+| Keep watch | | ✓ | ✓ | ✓ | ✓ | | |
 
 A Bomber only sees prey whose blast would catch at least its own cost in visible enemy ground ants, and then Fight scores 0.9 (see [ANTS.md](ANTS.md#bomber)).
-| Keep watch | | ✓ | ✓ | ✓ | ✓ | |
 
 ### Scores before the stance
 
-**Odds** is our fighting strength within 6 cells as a share of all fighting strength there, counting only enemies that could hurt this ant. Our side only counts ants that can hit the enemies present: against Flyers, only our ranged ants count. Without that, Generalists counted their own melee strength against Flyers they couldn't touch, and stood and died instead of running. Fighting strength is damage × HP. Odds are 1 when no enemy is near.
+**Odds** is our fighting strength within 6 cells (8 for Flyers) as a share of all fighting strength there, counting only enemies that could hurt this ant. Our side only counts ants that can hit the enemies present: against Flyers, only our ranged ants count. Without that, Generalists counted their own melee strength against Flyers they couldn't touch, and stood and died instead of running. Fighting strength is damage × current HP, except a Bomber, which counts as its damage only (2), since it only ever lands one hit. Odds are 1 when no enemy is near.
 
 | Action | Score | Curve |
 |---|---|---|
 | Explore | 0.5 × √(share of the map unexplored), +0.35 while the enemy nest is unknown, +0.3 while we know no food. **Plus a re-scout score** of 1.0 (1.1 for Flyers) while a re-scout is needed and fewer than 2 other ants are exploring. The re-scout part isn't scaled by the stance, so it happens in any stance | square root |
 | Gather | 0.6 × (0.4 + 0.6 × odds), if we know any food (piles within 8 cells of a recently raided spot get a detour penalty) | linear |
 | Flee home | (1 − odds) × (0.6 + 0.6 × share of HP lost). Halved for ground fighters, except Autonomous ants | linear |
-| Guard | 0.3 for Soldiers, 0.15 for ants that can gather + 0.6 × (enemy attackers at our nest ÷ 3, at most 1) + 0.3 × danger level. The lower start means Generalists keep gathering, even in Defend, until there's an attacker at the nest or the enemy looks stronger | linear |
-| Protect gatherers *(off by default)* | Raid level × 0.8 for ants that can hit flyers, × 0.5 for others. The ant goes to the raided spot and fights enemies within 8 cells of it | linear |
-| Fight | 0.9 for Soldiers, 0.7 for others, if an enemy it can hit is in sight (scaled by odds for Flyers). Autonomous ants: 0.1 if odds are under 0.45, unless one hit would kill the enemy | step |
+| Guard | 0.3 for ants that can't gather (Soldiers, Bombers), 0.15 for ants that can gather + 0.6 × (enemy attackers at our nest ÷ 3, at most 1) + 0.3 × danger level. The lower start means Generalists keep gathering, even in Defend, until there's an attacker at the nest or the enemy looks stronger | linear |
+| Fight | 0.9 for Soldiers and Bombers, 0.7 for others, if an enemy it can hit is in sight (scaled by odds for Flyers). Autonomous ants: 0.1 if odds are under 0.45, unless one hit would kill the enemy | step |
 | Join the group | 0.5 for Breakers, 0.4 for others | constant |
 | Raid | 0.5 if we know enemy gatherers, 0.25 if we only know food and the enemy nest (scaled by odds for Flyers) | step |
 | Attack the nest | 0.35 for Breakers in the strike group at the rally point (0 elsewhere, so a Breaker never sets off alone), 0.55 for others while our Breakers are pushing (each escorting one Breaker to the nest and staying there), 0.3 otherwise, once the enemy nest is known | step |
@@ -97,18 +95,18 @@ Not listed means ×1. Autonomous ants ignore the stance.
 
 | Stance | Boosts | Damps |
 |---|---|---|
-| Explore | Explore ×2 | Guard ×0.8, Protect ×0.8, Stop push ×0.6, Join ×0.5, Raid ×0.5, Attack ×0.2 |
-| Expand | Gather ×1.5, Protect ×1.5 | Explore ×0.8, Raid ×0.6, Join ×0.5, Attack ×0.2 |
-| Defend | Guard ×2, Protect ×1.5, Fight ×1.2, Stop push ×1.2 | Explore ×0.3, Join ×0.3, Raid ×0.3, Attack ×0.1 |
-| Amass | Join ×2 | Guard ×0.8, Protect ×0.8, Explore ×0.5, Raid ×0.5, Attack ×0.2 |
+| Explore | Explore ×2 | Guard ×0.8, Stop push ×0.6, Join ×0.5, Raid ×0.5, Attack ×0.2 |
+| Expand | Gather ×1.5 | Explore ×0.8, Raid ×0.6, Join ×0.5, Attack ×0.2 |
+| Defend | Guard ×2, Fight ×1.2, Stop push ×1.2 | Explore ×0.3, Join ×0.3, Raid ×0.3, Attack ×0.1 |
+| Amass | Join ×2 | Guard ×0.8, Explore ×0.5, Raid ×0.5, Attack ×0.2 |
 | Raid | Raid ×2 | Guard ×0.8, Explore ×0.6, Stop push ×0.6, Join ×0.5, Attack ×0.3 |
-| Assault | Attack ×2, Fight ×1.2 | Gather ×0.8, Guard ×0.6, Protect ×0.6, Join ×0.6, Raid ×0.6, Explore ×0.4, Stop push ×0.3 |
-| Intercept | Stop push ×2.5, Fight ×1.2 | Guard ×0.8, Protect ×0.8, Gather ×0.6, Explore ×0.3, Join ×0.3, Raid ×0.3, Attack ×0.1 |
+| Assault | Attack ×2, Fight ×1.2 | Gather ×0.8, Guard ×0.6, Join ×0.6, Raid ×0.6, Explore ×0.4, Stop push ×0.3 |
+| Intercept | Stop push ×2.5, Fight ×1.2 | Guard ×0.8, Gather ×0.6, Explore ×0.3, Join ×0.3, Raid ×0.3, Attack ×0.1 |
 
 ### Rules around the choice
 
 - **Finish the current job:** an ant carrying food delivers it first. A Breaker that has set off for the nest keeps going.
-- **Hysteresis** (Millington §6.4.2): a new action must beat the current one by 0.05, or by 0.5 within 2 s of the last change.
+- **Hysteresis** (Millington §6.4.2): a new action must beat the current one by 0.05, or by 0.5 within 2 s of the last change. Fleeing only ever needs 0.05, since running away can't wait out the hold.
 - **Idle:** if every score is below 0.05, the ant waits at home.
 - **Food:** gatherers only go to piles they know. If every known pile is empty, they wait at the one that regrows soonest.
 
@@ -137,11 +135,11 @@ Otherwise, the commander works in **rounds**. A round is the stretch of play dur
 | Stance | Round length |
 |---|---|
 | Explore | 20 s, or earlier once Explore stops being allowed (see below) |
-| Assault | 45 s, or earlier once our Breakers are all dead or the push is over (every Breaker that set off has died), so no new Breakers follow it one at a time |
+| Assault | Once its Breakers set off, until the push is over (every Breaker that set off has died, or the nest breaks), with no time limit: when a 45 s limit cut pushes off mid-walk, the escorts left and the Breakers reached the nest alone. If the Breakers never set off, 45 s. Also over at once if we have no Breakers |
 | Intercept | 20 s, or earlier once the enemy push is no longer seen |
 | Everything else | 20 s |
 
-No round ends before 10 s (except when a new enemy push appears mid-round after 5 s, triggering an early re-pick so Intercept can be chosen). Every match starts with an Explore round, which is not judged so Explore doesn't start with an inflated weight.
+No round ends before 10 s, with three exceptions: the emergency override (above) ends a round at once, an Assault ends as soon as its push is over, and when an enemy push that wasn't known at the start of the round shows up, the round ends once it has lasted 5 s and the commander picks again, so Intercept gets its chance. That re-pick doesn't happen during Intercept rounds (already meeting the push) or Assault rounds (our Breakers keep walking whatever we do). Every match starts with an Explore round, which is not judged so Explore doesn't start with an inflated weight.
 
 ### Which stances are allowed
 
@@ -165,7 +163,7 @@ Each stance has a **weight**, starting at 100. The commander draws one of the al
 |---|---|
 | Defend | 1 + 2h |
 | Expand, Raid | 1 ÷ (1 + 2d) |
-| Assault | 2.5 with ≥ 2 Breakers at the rally point, 1.5 with 1, else 1 |
+| Assault | 2.5 with ≥ 2 Breakers at the rally point, 1.5 with 1, else 1 (Breaker counts × colony scale) |
 | Intercept | 3 + 3c |
 | Others | 1 |
 
@@ -197,9 +195,9 @@ Weights stay between 10 and 400. The other stances share the opposite change, so
 
 An Assault is set up by Amass, so **if Amass ran within the last two rounds before an Assault, Amass shares the Assault's fitness too**. Otherwise Amass would rarely get credit for staging the strike group.
 
-**Example.** A Raid round kills an enemy soldier (6 food), loses nothing, and delivers 8 food when the usual income would have been 6. Gain = 6 + 0.5 × (8 − 6) = 7. Fitness = 1 / (1 + e^(−7/15)) = 0.61. Raid's weight goes up by 60 × 0.11 / 0.5 = 14, and the other stances share −14.
+**Example.** A Raid round kills an enemy soldier (6 food), loses nothing, and delivers 8 food when the usual income would have been 6. Gain = 6 + 0.5 × (8 − 6) = 7. Fitness = 1 / (1 + e^(−7/15)) = 0.61. Raid's weight goes up by 60 × 0.115 / 0.5 ≈ 14, and the other stances share −14.
 
-**Learning off** (for the experiments): the weights stay at 100, so the commander picks uniformly among the allowed stances.
+**Learning off** (for the experiments): the weights stay at 100, so the only thing shaping the draw among the allowed stances is the situation factor.
 
 ## Commander: what to build
 
@@ -212,14 +210,14 @@ One ant in the queue at a time. If the winner costs more than we have, the comma
 |---|---|---|
 | Worker | 0.8 × √(economy need) | square root |
 | Generalist | 0.35 + 0.25 × √(economy need) | square root |
-| Soldier | 0.25 + 0.5 × army gap + 0.4 × anti-air gap + 0.2 × danger level, + 0.3 × raid level when the raid boost is on (off by default) | linear |
+| Soldier | 0.25 + 0.5 × army gap + 0.4 × anti-air gap + 0.2 × danger level | linear |
 | Flyer | 0.15 + 0.45 × raid targets × (1 − 0.7 × enemy anti-air) | linear |
 | Breaker | 0.3 once the enemy nest is known (0.1 before) + 0.4 × Breakers missing + 0.3 × share of the enemy nest's HP gone − 0.05 per Breaker over 4 | linear |
 | Bomber | (0.1 + 0.5 × push level + 0.3 × massed) × (1 − 0.7 × enemy flyers) − 0.08 per Bomber over 3 | linear |
 
 Where (every fixed count is multiplied by the **colony scale**, so with 200 living ants the commander wants 40 Workers and 12 Breakers, and "3 enemy Flyers" becomes 12):
 - **economy need** = (10 − our Workers) ÷ 10, between 0 and 1. It used to aim for 6 "gatherers" with Generalists counting half, which left the economy about half the size of a scripted opponent's
-- **army gap** = (recent enemy army − our army) ÷ recent enemy army, between 0 and 1
+- **army gap** = (recent enemy army − our army) ÷ recent enemy army (at least 10), between 0 and 1
 - **anti-air gap** = (enemy Flyers − our anti-air) ÷ 3, between 0 and 1
 - **raid targets** = known enemy gatherers ÷ 4, at most 1
 - **enemy anti-air** = known enemy Soldiers and Flyers ÷ 4, at most 1
@@ -257,29 +255,15 @@ It builds Workers. Explore used to favour Generalists instead (0.90 against 0.80
 
 ## Experiment switches
 
-Some parts of the AI can be switched off, to measure what they're worth. They're in `MatchSettings` and apply to both sides.
+One part of the ant AI can be switched off, to measure what it's worth. It's in `MatchSettings` and applies to both sides.
 
 | Switch | Default | What it does |
 |---|---|---|
 | `FlyerAwareOdds` | on | An ant's odds count only our ants that can hit the enemies present (against Flyers, only ranged ones) |
-| `ProtectAction` | **off** | Ants can choose Protect gatherers |
-| `RaidSoldierBoost` | **off** | The Soldier build score rises with the raid level |
 
-Raid protection (the last two) is off by default because of this A/B test. Commander against all six opponents, 3 seeds, both sides, 36 matches per row:
+The odds fix stays on because it's a correctness fix.
 
-| Variant | Wins | Enemy nests destroyed | Assaults |
-|---|---|---|---|
-| All three off | 15 | 12 | 33 |
-| Odds only (**the default**) | 14 | 11 | 26 |
-| Odds + Protect | 12 | 9 | 21 |
-| Odds + Soldier boost | 13 | 9 | 23 |
-| All three on | 12 | 8 | 15 |
-
-- Each part made the Commander more cautious: fewer Assaults at every step.
-- None of them fixed the Raider matchup (0–1 wins of 6 in every variant).
-- The odds fix stays on because it's a correctness fix, and it cost about one win, which is within noise for 36 matches.
-
-The Commander also has its own switches: `Learning` (off: stances are picked uniformly) and the build's `UseAutonomous` (build Autonomous ants instead of Generalists).
+The Commander also has its own switches: `Learning` (off: the weights stay at 100, so only the situation factor shapes the draw) and the build's `UseAutonomous` (build Autonomous ants instead of Generalists).
 
 ## Sources
 

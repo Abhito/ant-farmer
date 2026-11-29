@@ -5,8 +5,8 @@ using Godot;
 namespace AntFarmer.View;
 
 /// <summary>
-/// The heads-up display and the end-of-match banner. The top bar, the toolbar, the inspector and the
-/// explanation panels are in the other Hud files.
+/// The heads-up display and the end-of-match banner. The top bar, the toolbar, the inspector (with its
+/// commander section) and the legend are in the other Hud files.
 /// </summary>
 public partial class Hud : CanvasLayer
 {

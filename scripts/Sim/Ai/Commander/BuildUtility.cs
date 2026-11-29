@@ -58,8 +58,7 @@ public class BuildUtility
         _scores.Clear();
         _scores[AntType.Worker] = 0.8f * MathF.Sqrt(economyNeed);
         _scores[UseAutonomous ? AntType.Autonomous : AntType.Generalist] = 0.35f + 0.25f * MathF.Sqrt(economyNeed);
-        _scores[AntType.Soldier] = 0.25f + 0.5f * armyGap + 0.4f * antiAirGap + 0.2f * board.DangerLevel
-                                   + (world.Settings.RaidSoldierBoost ? 0.3f * board.RaidLevel : 0f);
+        _scores[AntType.Soldier] = 0.25f + 0.5f * armyGap + 0.4f * antiAirGap + 0.2f * board.DangerLevel;
         _scores[AntType.Flyer] = 0.15f + 0.45f * raidTargets * (1f - 0.7f * enemyAntiAir);
         float breakersMissing = world.EnemyNestKnown ? Clamp01((breakerTarget - myBreakers) / breakerTarget) : 0f;
         _scores[AntType.Breaker] = (world.EnemyNestKnown ? 0.3f : 0.1f) + 0.4f * breakersMissing + 0.3f * nestDamaged

@@ -120,13 +120,9 @@ public class Blackboard
     // Our ants exploring right now.
     public int Explorers { get; private set; }
 
-    // Our gatherers (Workers, Generalists, Autonomous ants) killed outside our guard area within
-    // RaidMemorySeconds, and where the latest one fell.
-    public int GathererLossesAway { get; private set; }
+    // Where the latest of our gatherers (Workers, Generalists, Autonomous ants) killed outside our guard area
+    // within RaidMemorySeconds fell, if any. Gatherers steer clear of piles near it.
     public Vector2I? RaidedSpot { get; private set; }
-
-    // Gatherer losses away from home as 0 to 1: 1 at 2 or more.
-    public float RaidLevel => System.Math.Min(1f, GathererLossesAway / (2f * ColonyScale));
 
     private readonly HashSet<int> _deadSeen = new();
     private readonly List<(int Tick, Vector2I Cell)> _workerLosses = new();
@@ -280,7 +276,6 @@ public class Blackboard
                         && (!EnemyNestKnown || sim.DistanceFromNest(enemyTeam, e.Position) > sim.DefendLeash))
             .Sum(e => sim.Settings.Stats(e.Type).Cost);
         HomeDanger = System.Math.Min(1f, HomeDangerValue / System.Math.Max(MyArmyValue, 10f));
-        GathererLossesAway = _workerLosses.Count;
         RaidedSpot = _workerLosses.Count > 0 ? _workerLosses[^1].Cell : null;
     }
 

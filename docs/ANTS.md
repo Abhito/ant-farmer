@@ -29,7 +29,7 @@ The Commander's side of the AI (stances, what to build, learning) is in [AI.md](
 | **Movement** | Ground | Ground | Ground | Ground | **Flies** | Ground | Ground |
 | **Can hit flyers** | | | ✓ | | ✓ | | |
 | **Follows the stance** | ✓ | ✓ | ✓ | **no** | ✓ | ✓ | ✓ |
-| **Can do** | Explore, Gather, Flee | Everything but Raid | Guard, Protect, Fight, Join, Raid, Attack, Stop push, Watch | Same as Generalist | Explore, Flee, Protect, Fight, Join, Raid, Attack, Stop push, Watch | Join, Attack | Flee, Guard, Fight, Join, Attack, Stop push |
+| **Can do** | Explore, Gather, Flee | Everything but Raid | Guard, Fight, Join, Raid, Attack, Stop push, Watch | Same as Generalist | Explore, Flee, Fight, Join, Raid, Attack, Stop push, Watch | Join, Attack | Flee, Guard, Fight, Join, Attack, Stop push |
 
 ## How ants decide
 
@@ -46,11 +46,10 @@ No controller orders single ants. The learning Commander and the scripted oppone
 | Input | Meaning |
 |---|---|
 | **Stance** | The colony-wide focus the Commander sets: Explore, Expand, Defend, Amass, Raid, Assault or Intercept. It multiplies each score, for example Gather ×1.5 in Expand and Attack ×2 in Assault (full table in [AI.md](AI.md#stance-multipliers)). The Autonomous ant ignores it |
-| **Odds** | Our fighting strength within 6 cells as a share of all fighting strength there (damage × HP). Counts only enemies that could hurt this ant, and only our ants that can hit the enemies present: against Flyers, only our ranged ants count. 1 when no enemy is near |
+| **Odds** | Our fighting strength within 6 cells (8 for Flyers) as a share of all fighting strength there (damage × current HP; a Bomber counts as its damage only). Counts only enemies that could hurt this ant, and only our ants that can hit the enemies present: against Flyers, only our ranged ants count. 1 when no enemy is near |
 | **Prey in sight** | An enemy this ant can hit, within its sight |
 | **What the colony knows** | Known food, whether the enemy nest is found, enemy gatherers seen, enemy attackers at our nest, how much of the map is explored, whether a re-scout is needed |
 | **Danger** | How much stronger the enemy army looks than ours, as 0 to 1 (0 when we're at least as strong, 1 when they're twice as strong) |
-| **Raid level** | Our gatherers (Workers, Generalists, Autonomous ants) killed away from home in the last 30 s, as 0 to 1 (1 at 2 or more) |
 | **Own health** | Share of its HP left |
 
 ### The actions and their scores
@@ -60,9 +59,8 @@ No controller orders single ants. The learning Commander and the scripted oppone
 | **Explore** | Heads for the nearest unexplored area, keeping away from other explorers. During a re-scout, heads for the enemy nest | 0.5 × √(share unexplored), +0.35 while the enemy nest is unknown, +0.3 while no food is known. **Re-scout:** +1.0 (1.1 for Flyers), not scaled by the stance, while the enemy nest hasn't been seen for 60 s and fewer than 2 others are exploring |
 | **Gather** | Fetches food from the nearest known pile (avoiding recently raided piles when safer ones exist) and carries it home | 0.6 × (0.4 + 0.6 × odds), if any food is known |
 | **Flee** | Runs home without fighting | (1 − odds) × (0.6 + 0.6 × share of HP lost). Halved for ground fighters, except Autonomous |
-| **Guard** | Stays inside the home area and attacks enemies that come in | 0.3 for Soldiers, 0.15 for ants that can gather + 0.6 × (enemy attackers at our nest ÷ 3, up to 1) + 0.3 × danger |
-| **Protect** *(off by default)* | Goes to where our last gatherer was killed away from home, and fights enemies within 8 cells of it | Raid level × 0.8 for ants that can hit flyers (most raiders fly), × 0.5 for others |
-| **Fight** | Chases and attacks the nearest enemy it can hit (Breakers first; Flyers prefer targets that can't shoot back) | 0.9 for Soldiers, 0.7 for others, if there's prey in sight (scaled by odds for Flyers) |
+| **Guard** | Stays inside the home area and attacks enemies that come in | 0.3 for ants that can't gather (Soldiers, Bombers), 0.15 for ants that can gather + 0.6 × (enemy attackers at our nest ÷ 3, up to 1) + 0.3 × danger |
+| **Fight** | Chases and attacks the nearest enemy it can hit (Breakers first; Flyers prefer targets that can't shoot back) | 0.9 for Soldiers and Bombers, 0.7 for others, if there's prey in sight (scaled by odds for Flyers) |
 | **Join group** | Waits at the rally point with the strike group | 0.5 for Breakers, 0.4 for others |
 | **Raid** | Hunts enemy workers and carriers, or waits at the food nearest the enemy nest outside its guard area | 0.5 if enemy gatherers are known, 0.25 if only food and the enemy nest are known (scaled by odds for Flyers) |
 | **Attack nest** | Breakers walk straight to the enemy nest and hit it. Other ants each escort one pushing Breaker (the nearest when they start), pacing ahead of it and fighting enemies near it, then help hit the nest. An escort stays with its Breaker, and one that has reached the enemy base stays there even if its Breaker dies, instead of walking back for a new one | 0.35 for Breakers in the strike group at the rally point (0 elsewhere), 0.55 for others while our Breakers are pushing, 0.3 otherwise, once the enemy nest is known |
@@ -71,10 +69,9 @@ No controller orders single ants. The learning Commander and the scripted oppone
 
 ### Rules on top of the scores
 
-- **Protecting the gatherers** *(off by default, see [AI.md](AI.md#experiment-switches))*. When our gatherers are being killed away from home, Protect becomes worth doing. It's multiplied ×1.5 in Expand and Defend, so fighters go and cover the piles. Generalists can't hit flyers, so against flying raiders their odds are low and they run home instead.
 - **Re-scouting is a standing job.** When the colony hasn't seen the enemy nest for 60 s, up to 2 ants that can explore drop what they're doing and go look, whatever the stance.
 - **Finish the job.** An ant carrying food delivers it before doing anything else. A Breaker that has set off for the nest keeps going.
-- **Don't flip.** A new action has to beat the current one by 0.05, or by 0.5 within 2 s of the last change.
+- **Don't flip.** A new action has to beat the current one by 0.05, or by 0.5 within 2 s of the last change. Fleeing only ever needs 0.05.
 - **Idle.** If nothing scores above 0.05, the ant waits at home.
 
 ### Reading the per-type tables
@@ -85,6 +82,9 @@ Each type below has a table of what it does in each stance. These tables assume 
 - about 10% of the map still unexplored
 - nobody attacking our nest
 - enemy gatherers not yet seen
+- no Breaker push on either side, and another ant already keeping watch
+
+The Intercept rows are the exception: that stance is only allowed during an enemy push, so they assume one halfway to our nest (closeness 0.5) and the ant not yet near it, which makes Stop push 0.35 × 0.75 × 2.5 = 0.66.
 
 The bullets under each table explain what changes when that isn't true.
 
@@ -108,19 +108,20 @@ The bullets under each table explain what changes when that isn't true.
 **The cheap crowd.** Average at everything, and the ant the stance steers the most. Each side starts with 4.
 
 - Melee only, so it **can't hit flyers**.
-- **Can do:** Explore, Gather, Flee, Guard, Protect, Fight, Join group, Attack nest.
+- **Can do:** Explore, Gather, Flee, Guard, Fight, Join group, Attack nest, Stop push, Keep watch.
 
 | Stance | Top scores | Does |
 |---|---|---|
-| Explore | Gather 0.60, Explore 0.32, Guard 0.12 | Gathers (little left to find) |
-| Expand | Gather 0.90, Guard 0.15 | Gathers |
+| Explore | Gather 0.60, Explore 0.32, Join 0.20 | Gathers (little left to find) |
+| Expand | Gather 0.90, Join 0.20 | Gathers |
 | Defend | Gather 0.60, Guard 0.30 | Gathers, until there's a threat (see below) |
 | Amass | Join 0.80, Gather 0.60 | Joins the strike group |
-| Raid | Gather 0.60, Guard 0.12 | Gathers (it can't raid) |
+| Raid | Gather 0.60, Join 0.20 | Gathers (it can't raid) |
 | Assault | Attack 0.60, Gather 0.48 | Attacks the nest |
+| Intercept | Stop push 0.66, Gather 0.36 | Goes to stop the push |
 
 - **When there's a threat in Defend**, Guard takes over. One enemy attacker at our nest makes it 0.70, and an enemy army twice our size makes it 0.90, against Gather's 0.60.
-- **With an enemy in sight**, Fight scores 0.7, or 0.84 in Defend and Assault. That beats everything except Gather in Expand (up to 0.9).
+- **With an enemy in sight**, Fight scores 0.7, or 0.84 in Defend, Assault and Intercept. That beats everything except Gather in Expand (up to 0.9), Join in Amass (0.8), Guard in Defend once two attackers reach the nest or the enemy army looks twice as big (0.9–1.1), Stop push close to an enemy push, Attack in Assault while our Breakers are pushing (1.10), and a re-scout (Explore over 1.0).
 - **When losing badly or hurt**, Flee takes over. Its Flee score is halved, so it's braver than a Worker.
 - **Early on**, Explore scores over 1, so the starting Generalists are the first scouts.
 
@@ -129,7 +130,7 @@ The bullets under each table explain what changes when that isn't true.
 **The fighter.** Strong, ranged, and one of the two types that can hit flyers (alongside Flyers). It can't gather or explore.
 
 - **Range 2.5:** it stops once the target is in reach instead of walking up to it. Flyers reach 3, so they outrange it.
-- **Can do:** Guard, Protect, Fight, Join group, Raid, Attack nest.
+- **Can do:** Guard, Fight, Join group, Raid, Attack nest, Stop push, Keep watch.
 
 | Stance | Top scores | Does |
 |---|---|---|
@@ -139,9 +140,10 @@ The bullets under each table explain what changes when that isn't true.
 | Amass | Join 0.80 | Joins the strike group |
 | Raid | Raid 0.50 (1.0 once enemy workers are seen) | Raids |
 | Assault | Attack 0.60 | Goes for the nest with the strike group |
+| Intercept | Stop push 0.66, Guard 0.24 | Goes to stop the push |
 
-- **It attacks whatever is closest.** With any enemy in sight, including Flyers, Fight scores 0.9, or 1.08 in Defend and Assault, so it drops what it's doing to shoot.
-- **Its Flee score is halved**, so it only runs when the odds are very bad.
+- **It attacks whatever is closest** (Breakers first). With any enemy in sight, including Flyers, Fight scores 0.9, or 1.08 in Defend, Assault and Intercept, so it drops what it's doing to shoot, except while raiding known enemy Workers in Raid (1.0), escorting a push in Assault (Attack 1.10), or close to an enemy push, where Stop push wins. Escorts still fight enemies near their Breaker.
+- **It never flees**, even when outnumbered (Flee isn't one of its actions).
 
 ### Autonomous
 
@@ -162,19 +164,22 @@ The bullets under each table explain what changes when that isn't true.
 - **Flies straight** over rocks and hills, with no climbing cost, and sees farthest (10 cells).
 - **Only ranged attacks can hit it** (Soldiers and other Flyers).
 - Ranged, so it can hit any enemy ant.
-- **Can do:** Explore, Flee, Protect, Fight, Raid, Attack nest. It can't gather or guard.
+- **Can do:** Explore, Flee, Fight, Join group, Raid, Attack nest, Stop push, Keep watch. It can't gather or guard.
 
 | Stance | Top scores | Does |
 |---|---|---|
-| Explore | Explore 0.32 | Scouts, flying over rocks |
-| Expand | Raid 0.15, Explore 0.13 | Raids lightly |
-| Defend | Raid 0.08 | Raids lightly |
-| Amass | Raid 0.13 | Raids lightly |
+| Explore | Explore 0.32, Join 0.20 | Scouts, flying over rocks |
+| Expand | Join 0.20, Raid 0.15 | Waits at the nest (the rally point outside Amass and Assault) |
+| Defend | Join 0.12, Raid 0.08 | Waits at the nest |
+| Amass | Join 0.80 | Joins the strike group |
 | Raid | Raid 0.50 (1.0 once enemy workers are seen) | Raids |
 | Assault | Attack 0.60 (1.10 with Breakers) | Escorts Breakers and hits the nest (0.5 damage per hit) |
+| Intercept | Stop push 0.66, Join 0.12 | Goes to stop the push |
 
-- **It only really goes for the nest in Assault**, where Attack is ×2. In every other stance Attack is damped to 0.03–0.09.
-- **With prey in sight**, Fight scores 0.7.
+- **It's the usual lookout.** When nobody is keeping watch, Keep watch scores 0.48 for a Flyer, which beats everything in the table above except Raid in Raid, Join in Amass, Attack in Assault and Stop push in Intercept.
+
+- **It only really goes for the nest in Assault**, where Attack is ×2. In every other stance Attack is damped to 0.03–0.09, or about 0.06–0.17 while our Breakers are pushing.
+- **With prey in sight**, Fight scores 0.7 (0.84 in Defend, Assault and Intercept), scaled down when its odds are below 0.5.
 - **Only enemy Soldiers and Flyers count against its odds**, since nothing else can hurt it. It ignores melee ants and flies home when outmatched by ranged ones.
 
 ### Breaker
@@ -187,8 +192,8 @@ The bullets under each table explain what changes when that isn't true.
 
 | Stance | Join | Attack | Does |
 |---|---|---|---|
-| Explore, Expand, Raid | 0.25 | 0.07–0.11 | Waits at the rally point |
-| Defend | 0.15 | 0.04 | Waits |
+| Explore, Expand, Raid | 0.25 | 0.07–0.11 | Waits at the nest (the rally point outside Amass and Assault) |
+| Defend, Intercept | 0.15 | 0.04 | Waits at the nest |
 | Amass | 1.00 | 0.07 | Waits with the strike group |
 | Assault | 0.30 | **0.70** | Goes for the nest |
 
@@ -227,6 +232,7 @@ The bullets under each table explain what changes when that isn't true.
 
 | | |
 |---|---|
+| Size | 3×3 cells |
 | HP | 100 |
 | Healing | None |
 | Building | One ant at a time from a queue. The food is paid when an ant is queued, and queued ants can't be cancelled |

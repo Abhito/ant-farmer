@@ -4,24 +4,15 @@ using Godot;
 namespace AntFarmer.Sim;
 
 /// <summary>
-/// Hunt enemy ants anywhere: the ordered one, or the nearest one in sight. With none in sight, go to where
-/// an enemy was last seen, or scout for one.
+/// Hunt enemy ants anywhere: the one it most wants in sight (see Combat.BestTarget). With none in sight, go
+/// to where an enemy was last seen, or scout for one.
 /// </summary>
 public static class InterceptBehavior
 {
     public static void Update(Ant ant, Simulation sim)
     {
-        Ant target = null;
-
-        if (ant.Order.TargetAntId is int id)
-        {
-            Ant ordered = sim.AntById(id);
-            if (ordered != null && sim.CanAttack(ant, ordered))
-                target = ordered;
-        }
-
         // Stick with the current target rather than switching whenever another gets closer.
-        target ??= ant.ChaseTarget is { IsDead: false } current && sim.CanAttack(ant, current)
+        Ant target = ant.ChaseTarget is { IsDead: false } current && sim.CanAttack(ant, current)
             ? current
             : Combat.BestTarget(sim, ant, ant.PreviousPosition);
 

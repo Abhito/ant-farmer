@@ -67,8 +67,8 @@ public static class GatherBehavior
     private const float DangerCostPenalty = 30f;
     private const float DangerWaitPenalty = 6f;
 
-    // A known pile that we last saw with food, or, while regrowing, the ordered pile or the one this ant
-    // chose to wait at because no known pile has food. Uses colony knowledge so fog of war is never leaked.
+    // A known pile that we last saw with food, or, while regrowing, the one this ant chose to wait at because
+    // no known pile has food. Uses colony knowledge so fog of war is never leaked.
     private static bool WorthVisiting(Ant ant, FoodPile pile, Simulation sim)
     {
         ColonyKnowledge knowledge = sim.Knowledge(ant.Team);
@@ -78,23 +78,11 @@ public static class GatherBehavior
         if (known.Amount > 0)
             return true;
 
-        return known.RegrowTicksLeft > 0 && (ant.Order.FoodId == pile.Id
-            || (ant.TargetFood == pile && !knowledge.Piles.Any(p => p.Amount > 0)));
+        return known.RegrowTicksLeft > 0 && ant.TargetFood == pile && !knowledge.Piles.Any(p => p.Amount > 0);
     }
 
-    // The ordered pile if it's worth visiting and reachable, otherwise the nearest pile with food.
-    private static FoodPile ChooseFood(Ant ant, Simulation sim)
-    {
-        if (ant.Order.FoodId is int id)
-        {
-            FoodPile ordered = sim.FoodById(id);
-            if (ordered != null && sim.Knowledge(ant.Team).KnowsPile(id) && WorthVisiting(ant, ordered, sim) &&
-                !float.IsPositiveInfinity(sim.PathfinderFor(ant).TravelCost(ant.Cell, ordered.Cell)))
-                return ordered;
-        }
-
-        return NearestFood(ant, sim) ?? SoonestRegrowing(ant, sim);
-    }
+    // The nearest pile with food, otherwise the one that has food again soonest.
+    private static FoodPile ChooseFood(Ant ant, Simulation sim) => NearestFood(ant, sim) ?? SoonestRegrowing(ant, sim);
 
     // With no known food, the known pile that will have food again soonest after the ant gets there.
     private static FoodPile SoonestRegrowing(Ant ant, Simulation sim)

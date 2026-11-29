@@ -268,7 +268,7 @@ public partial class Hud
 
         if (ant.BestScoredAction is not Role bestRole || ant.DecisionScores.Count == 0)
         {
-            ShowScores(null, null, _sim.UsesAntAi(ant.Team) ? "No decision yet." : "Follows its controller's orders.");
+            ShowScores(null, null, "No decision yet.");
             return;
         }
 
@@ -342,7 +342,6 @@ public partial class Hud
         Role.Explore => "exploring",
         Role.Flee => "fleeing home",
         Role.Raid => "raiding",
-        Role.Protect => "protecting gatherers",
         Role.StopPush => "going to stop an enemy push",
         Role.Watch => "keeping watch for enemy pushes",
         _ => role.ToString().ToLower(),

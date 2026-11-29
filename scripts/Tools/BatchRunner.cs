@@ -52,7 +52,7 @@ public partial class BatchRunner : Node
         GetTree().Quit();
     }
 
-    // 560 main + 270 ablation + 30 sanity = 860 matches. Seeds 1001+ were never used for tuning.
+    // 700 main + 180 ablation + 30 sanity = 910 matches. Seeds 1001+ were never used for tuning.
     private static List<Job> AllJobs()
     {
         var jobs = new List<Job>();

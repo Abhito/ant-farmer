@@ -6,7 +6,7 @@ using Godot;
 namespace AntFarmer.View;
 
 /// <summary>
-/// The bottom toolbar: pause, restart, speed, fog of war view, map choice, fit view, and the panel toggles.
+/// The bottom toolbar: pause, restart, speed, fog of war view, map choice, fit view, and the legend toggle.
 /// Each button has a keyboard shortcut too, shown in its tooltip. The game listens to the events.
 /// </summary>
 public partial class Hud
@@ -35,7 +35,6 @@ public partial class Hud
     private readonly Dictionary<float, Button> _speedButtons = new();
     private readonly Dictionary<string, Button> _fogButtons = new();
     private OptionButton _mapPicker;
-    private Button _commandersButton;
     private Button _legendButton;
     private Label _info;
 
@@ -103,8 +102,6 @@ public partial class Hud
 
         row.AddChild(new VSeparator());
         AddButton(row, "Fit view", "Zoom out to the whole map. Scroll to zoom, drag to move.").Pressed += () => FitViewPressed?.Invoke();
-        _commandersButton = AddButton(row, "Commanders", "Show both commanders' stance, reasons and learned weights (C)", toggle: true);
-        _commandersButton.Toggled += on => ShowCommanders = on;
         _legendButton = AddButton(row, "Legend", "Show what each ant shape is (L)", toggle: true);
         _legendButton.Toggled += on => ShowLegend = on;
 
@@ -128,7 +125,6 @@ public partial class Hud
 
         if (_mapPicker.Selected != MapChoice)
             _mapPicker.Select(MapChoice);
-        _commandersButton.SetPressedNoSignal(ShowCommanders);
         _legendButton.SetPressedNoSignal(ShowLegend);
 
         string paused = Paused ? "PAUSED  ·  " : "";
