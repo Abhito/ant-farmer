@@ -16,17 +16,18 @@ The Commander's side of the AI (stances, what to build, learning) is in [AI.md](
 | | Worker | Generalist | Soldier | Autonomous | Flyer | Breaker | Bomber |
 |---|---|---|---|---|---|---|---|
 | **Job** | Gathers | Whatever the stance asks | Fights | Decides for itself | Raids workers | Breaks the nest | Blows up clumps |
-| **Cost** | 1 | 3 | 6 | 5 | 8 | 10 | 4 |
-| **Build time** | 1 s | 2 s | 2.5 s | 3 s | 3 s | 5 s | 2 s |
-| **HP** | 2 | 4 | 6 | 4 | 3 | 10 | 3 |
-| **Damage to ants** | – | 0.75 | 1 | 1 | 0.75 | – | 3 to every enemy ground ant within 2.5 cells, once |
-| **Damage to the nest** | – | 0.5 | 1 | 0.5 | 0.5 | 3 | 2, once |
-| **Range** | – | 1.2 (melee) | 3 (ranged) | 2.5 (ranged) | 2.5 (ranged) | 1.2 (melee) | 1.2 (melee) |
-| **Speed (cells/s)** | 7 | 5 | 5 | 5.25 | 6 | 3 | 6.25 |
-| **Speed carrying food** | 90% | 70% | – | 70% | – | – | – |
-| **Sight (cells)** | 5 | 7 | 7 | 8 | 10 | 5 | 6 |
+| **Cost** | 1 | 3 | 6 | 3 | 7 | 10 | 3 |
+| **Build time** | 1 s | 2 s | 2 s | 2 s | 3 s | 5 s | 1.5 s |
+| **HP** | 2 | 4 | 6 | 4 | 3 | 12 | 2 |
+| **Damage to ants** | – | 0.75 | 1.5 | 0.75 | 0.75 | – | 2 to every enemy ground ant within 2.5 cells, once |
+| **Damage to the nest** | – | 0.5 | 1 | 0.5 | 0.5 | 3 | 1, once |
+| **Range** | – | 1.2 (melee) | 2.5 (ranged) | 1.2 (melee) | 3 (ranged) | 1.2 (melee) | 1.2 (melee) |
+| **Speed (cells/s)** | 7 | 5 | 5 | 5 | 6 | 3 | 7 |
+| **Food carried at once** | 2 | 1 | – | 1 | – | – | – |
+| **Speed carrying food** | 80% | 70% | – | 70% | – | – | – |
+| **Sight (cells)** | 5 | 7 | 7 | 7 | 10 | 8 | 6 |
 | **Movement** | Ground | Ground | Ground | Ground | **Flies** | Ground | Ground |
-| **Can hit flyers** | | | ✓ | ✓ | ✓ | | |
+| **Can hit flyers** | | | ✓ | | ✓ | | |
 | **Follows the stance** | ✓ | ✓ | ✓ | **no** | ✓ | ✓ | ✓ |
 | **Can do** | Explore, Gather, Flee | Everything but Raid | Guard, Protect, Fight, Join, Raid, Attack, Stop push, Watch | Same as Generalist | Explore, Flee, Protect, Fight, Join, Raid, Attack, Stop push, Watch | Join, Attack | Flee, Guard, Fight, Join, Attack, Stop push |
 
@@ -93,8 +94,8 @@ The bullets under each table explain what changes when that isn't true.
 
 **The economy.** Fast, cheap, and it never fights.
 
-- Carries **one food at a time**, at 90% speed while carrying (Generalists and Autonomous ants slow to 70%).
-- If it dies while carrying food, the food goes back to its pile.
+- Carries **up to two food at a time**, at 80% speed while carrying (Generalists and Autonomous ants carry one, at 70%). It fills up from the same pile if there's a second food left, but doesn't wait for more to grow. Piles near home empty fast, so Workers spread out to farther ones.
+- If it dies while carrying food, everything it carries goes back to its pile.
 - **Can do:** Explore, Gather, Flee.
 
 **What it does:** it gathers in every stance. Gather scores 0.6, and Explore only about 0.16, or 0.32 when the Explore stance doubles it.
@@ -125,9 +126,9 @@ The bullets under each table explain what changes when that isn't true.
 
 ### Soldier
 
-**The fighter.** Strong, ranged, and one of the three types that can hit flyers (alongside Autonomous ants and Flyers). It can't gather or explore.
+**The fighter.** Strong, ranged, and one of the two types that can hit flyers (alongside Flyers). It can't gather or explore.
 
-- **Range 3:** it stops once the target is in reach instead of walking up to it.
+- **Range 2.5:** it stops once the target is in reach instead of walking up to it. Flyers reach 3, so they outrange it.
 - **Can do:** Guard, Protect, Fight, Join group, Raid, Attack nest.
 
 | Stance | Top scores | Does |
@@ -144,7 +145,7 @@ The bullets under each table explain what changes when that isn't true.
 
 ### Autonomous
 
-**A better Generalist that makes its own choices.** It **ignores the stance**, so whatever the Commander wants, it acts on what it sees. It's **ranged** (2.5 cells), so unlike a Generalist it **can hit flyers**.
+**A Generalist that makes its own choices.** It has **exactly a Generalist's stats** (melee, so it can't hit flyers), but it **ignores the stance**: whatever the Commander wants, it acts on what it sees.
 
 - **Can do:** the same as a Generalist.
 - **Why it exists:** to test what central command is worth. Do colonies of Autonomous ants do better or worse than Generalists that follow the stance?
@@ -159,7 +160,7 @@ The bullets under each table explain what changes when that isn't true.
 **The raider.** Fragile and costly, so it isn't a main army.
 
 - **Flies straight** over rocks and hills, with no climbing cost, and sees farthest (10 cells).
-- **Only ranged attacks can hit it** (Soldiers, Autonomous ants and other Flyers).
+- **Only ranged attacks can hit it** (Soldiers and other Flyers).
 - Ranged, so it can hit any enemy ant.
 - **Can do:** Explore, Flee, Protect, Fight, Raid, Attack nest. It can't gather or guard.
 
@@ -174,14 +175,14 @@ The bullets under each table explain what changes when that isn't true.
 
 - **It only really goes for the nest in Assault**, where Attack is ×2. In every other stance Attack is damped to 0.03–0.09.
 - **With prey in sight**, Fight scores 0.7.
-- **Only enemy Soldiers, Autonomous ants and Flyers count against its odds**, since nothing else can hurt it. It ignores melee ants and flies home when outmatched by ranged ones.
+- **Only enemy Soldiers and Flyers count against its odds**, since nothing else can hurt it. It ignores melee ants and flies home when outmatched by ranged ones.
 
 ### Breaker
 
 **The siege ant.** The main way to destroy a nest. Big and slow.
 
 - Deals **3 damage per hit to the nest**, and **can't attack ants**.
-- Takes **1 damage back per nest hit**, so it gets at most 10 hits (30 nest damage). A 100 HP nest needs about 4 Breakers that make it through.
+- Takes **1 damage back per nest hit**, so it gets at most 12 hits (36 nest damage). A 100 HP nest needs about 3 Breakers that make it through.
 - **Can do:** Join group, Attack nest.
 
 | Stance | Join | Attack | Does |
@@ -200,11 +201,11 @@ The bullets under each table explain what changes when that isn't true.
 
 **The anti-clump ant.** Based on exploding ants (*Colobopsis*), which burst their own bodies to spray poison on attackers. Cheap, fast and fragile, and used up in one go.
 
-- **Its first bite is a blast:** 3 damage to **every enemy ground ant within 2.5 cells** of its target, and the Bomber dies. Flyers are never hit, and the Bomber can't target them.
-- **Killing it first stops the blast.** With 3 HP, focused fire (especially from Soldiers' longer range) gets it before it arrives.
-- **On the enemy nest** it blows itself up for 2 nest damage.
-- **It picks its target by the blast:** a target counts as 0.5 cells closer per food of visible enemies the blast would catch, and it **only attacks where that's at least its own cost (4)**. So it ignores a lone Worker or Generalist, but goes for a Soldier, a Breaker, or any group.
-- **It counts as one hit's worth of fighting strength** (3) when ants judge their odds, since it only ever lands one.
+- **Its first bite is a blast:** 2 damage to **every enemy ground ant within 2.5 cells** of its target, and the Bomber dies. Flyers are never hit, and the Bomber can't target them.
+- **Killing it first stops the blast.** With 2 HP, focused fire (especially from Soldiers' longer range) gets it before it arrives.
+- **On the enemy nest** it blows itself up for 1 nest damage.
+- **It picks its target by the blast:** a target counts as 0.5 cells closer per food of visible enemies the blast would catch, and it **only attacks where that's at least its own cost (3)**. So it ignores a lone Worker, but goes for a Generalist, a Soldier, a Breaker, or any group.
+- **It counts as one hit's worth of fighting strength** (2) when ants judge their odds, since it only ever lands one.
 - **Can do:** Flee, Guard, Fight, Join group, Attack nest, Stop push. Fight scores 0.9 when there's prey worth blasting in sight.
 - **What beats it:** Flyers (it can't touch them), spread-out armies, and ranged fire that kills it on the way in. **What it beats:** escorted Breaker pushes and armies packed around a nest.
 

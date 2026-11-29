@@ -62,11 +62,11 @@ Pathfinder                    plain C# A* + lazy backward Dijkstra cost maps (O(
 | `AntView.cs`, `AntShapes.cs` | Seven unit shapes, health bars, selection/hover/sight rings, fading death marks, attack tracers/flashes |
 | `FogView.cs` | Per-team fog texture (unexplored, explored out of sight, visible) and fading remembered enemy outlines |
 | `MapCamera.cs` | Cursor-anchored zoom, click-vs-drag panning, ant following, and inspector inset clamping |
-| `Hud.cs`, `HudTopBar.cs`, `HudToolbar.cs`, `HudPanels.cs`, `HudInspector.cs` | End-of-match banner, top bar (per-colony nest health bar, stance badge, ants, food, explored, build progress, and the clock), bottom controls toolbar, commander & legend panels, and live colony/ant score inspector |
+| `Hud.cs`, `HudTopBar.cs`, `HudToolbar.cs`, `HudPanels.cs`, `HudInspector.cs`, `HudCommander.cs` | End-of-match banner, top bar (per-colony nest health bar, stance badge, ants, food, explored, build progress, and the clock), bottom controls toolbar, commander & legend panels, and live colony/ant score inspector (with the commander's stance chances, learned weights, recent rounds, build scores and army balance drawn as bars and chips) |
 
 ## Game rules summary
 
 - **Win:** Reduce the enemy nest from 100 HP to 0. If the 600 s clock expires, tiebreakers are nest HP, living army value, then food delivered.
 - **Economy & building:** Starting state is 10 food and 4 Generalists per side (cap 50 living + queued). Delivered food funds one queued ant at a time. Below 3 living ants, the nest spawns a free Generalist every 20 s.
-- **Seven ant types:** `Worker` (1), `Generalist` (3), `Bomber` (4, explodes on clumps of ground enemies), `Autonomous` (5, ranged, ignores stance), `Soldier` (6, ranged), `Flyer` (8, flying, ranged), `Breaker` (10, slow siege unit). Only ranged attacks hit flyers; hitting a nest deals 1 recoil damage to the attacker.
+- **Seven ant types:** `Worker` (1), `Generalist` (3), `Autonomous` (3, a Generalist that ignores the stance), `Bomber` (3, explodes on clumps of ground enemies), `Soldier` (6, ranged), `Flyer` (7, flying, ranged), `Breaker` (10, slow siege unit). Only ranged attacks hit flyers; hitting a nest deals 1 recoil damage to the attacker.
 - **Fairness & determinism:** All randomness comes from the match seed. Ants sense start-of-tick positions, update order alternates every tick, all attacks resolve simultaneously, and both sides play under identical fog of war. Always test seeds from both sides.

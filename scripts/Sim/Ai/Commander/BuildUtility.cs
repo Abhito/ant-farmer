@@ -13,7 +13,8 @@ namespace AntFarmer.Sim.Ai.Commander;
 /// </summary>
 public class BuildUtility
 {
-    // Workers we aim for. Only Workers count: Generalists may be busy guarding or fighting.
+    // Workers we aim for at a colony scale of 1. Only Workers count: Generalists may be busy guarding or
+    // fighting. Every count here grows with the colony (Blackboard.ColonyScale).
     public float WorkerTarget { get; init; } = 10f;
 
     // Build Autonomous ants instead of Generalists. Used to compare the two.
@@ -42,11 +43,16 @@ public class BuildUtility
         int myAntiAir = board.MyAntiAir + world.MyBuildQueue.Count(t => world.Settings.IsRanged(t));
         int myBreakers = board.MyBreakers + world.MyBuildQueue.Count(t => t == AntType.Breaker);
 
-        float economyNeed = Clamp01((WorkerTarget - workers) / WorkerTarget);
+        // The fixed counts below were tuned for a 50-ant colony; a bigger one scales them all up.
+        float scale = board.ColonyScale;
+        float workerTarget = WorkerTarget * scale;
+        float breakerTarget = BreakerTarget * scale;
+
+        float economyNeed = Clamp01((workerTarget - workers) / workerTarget);
         float armyGap = Clamp01((enemyArmyEstimate - myArmy) / Math.Max(enemyArmyEstimate, 10f));
-        float antiAirGap = Clamp01((board.EnemyFlyers - myAntiAir) / 3f);
-        float raidTargets = Clamp01(board.EnemyGatherers.Count / 4f);
-        float enemyAntiAir = Clamp01(board.EnemyAntiAir / 4f);
+        float antiAirGap = Clamp01((board.EnemyFlyers - myAntiAir) / (3f * scale));
+        float raidTargets = Clamp01(board.EnemyGatherers.Count / (4f * scale));
+        float enemyAntiAir = Clamp01(board.EnemyAntiAir / (4f * scale));
         float nestDamaged = 1f - world.EnemyNestHp / world.Settings.NestHp;
 
         _scores.Clear();
@@ -55,19 +61,19 @@ public class BuildUtility
         _scores[AntType.Soldier] = 0.25f + 0.5f * armyGap + 0.4f * antiAirGap + 0.2f * board.DangerLevel
                                    + (world.Settings.RaidSoldierBoost ? 0.3f * board.RaidLevel : 0f);
         _scores[AntType.Flyer] = 0.15f + 0.45f * raidTargets * (1f - 0.7f * enemyAntiAir);
-        float breakersMissing = world.EnemyNestKnown ? Clamp01((BreakerTarget - myBreakers) / (float)BreakerTarget) : 0f;
+        float breakersMissing = world.EnemyNestKnown ? Clamp01((breakerTarget - myBreakers) / breakerTarget) : 0f;
         _scores[AntType.Breaker] = (world.EnemyNestKnown ? 0.3f : 0.1f) + 0.4f * breakersMissing + 0.3f * nestDamaged
-                                   - 0.05f * Math.Max(0, myBreakers - 4);
+                                   - 0.05f * Math.Max(0f, myBreakers - 4f * scale) / scale;
 
         // Bombers answer clumps: an enemy push (more the closer it is) or an army massed at their nest (what
         // an Assault walks into). Their blast can't touch flyers, so they're worth less against many.
         int myBombers = world.MyAnts.Count(a => !a.Dead && a.Type == AntType.Bomber)
                         + world.MyBuildQueue.Count(t => t == AntType.Bomber);
         float pushLevel = board.PushBreakers > 0 ? 0.5f + 0.5f * board.PushCloseness : 0f;
-        float massed = Clamp01(board.EnemyAtTheirNestRecent / 40f);
-        float enemyFlyers = Clamp01(board.EnemyFlyers / 4f);
+        float massed = Clamp01(board.EnemyAtTheirNestRecent / (40f * scale));
+        float enemyFlyers = Clamp01(board.EnemyFlyers / (4f * scale));
         _scores[AntType.Bomber] = (0.1f + 0.5f * pushLevel + 0.3f * massed) * (1f - 0.7f * enemyFlyers)
-                                  - 0.08f * Math.Max(0, myBombers - 3);
+                                  - 0.08f * Math.Max(0f, myBombers - 3f * scale) / scale;
 
         // Explore favours Workers: the starting Generalists do the scouting, and the economy has to start early
         // (every match opens with an Explore round).

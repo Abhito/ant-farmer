@@ -13,7 +13,9 @@ public class Ant
     public float Hp { get; set; }
     public float MaxHp { get; }
 
-    public bool CarryingFood { get; set; }
+    // How much food it's carrying (at most its type's Carry).
+    public int CarriedFood { get; set; }
+    public bool CarryingFood => CarriedFood > 0;
     public FoodPile TargetFood { get; set; }
 
     // Where the carried food goes back to if the ant is killed.
@@ -134,7 +136,7 @@ public class Ant
     public void Kill()
     {
         Hp = 0f;
-        CarryingFood = false;
+        CarriedFood = 0;
         CarriedFrom = null;
         TargetFood = null;
         ChaseTarget = null;

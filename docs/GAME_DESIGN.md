@@ -37,12 +37,12 @@ Full stats are in [ANTS.md](ANTS.md).
 | **Worker** | 1 | Fast gatherer, can't fight | (the economy) | Flyers, anything that fights |
 | **Generalist** | 3 | Gathers, guards or fights, depending on the stance. Average at everything | Workers | Soldiers |
 | **Soldier** | 6 | Strong, **ranged**, attacks whatever is closest. Can't gather | Breakers, Flyers, Generalists | Being outnumbered |
-| **Autonomous** | 5 | A better, **ranged** Generalist that **ignores the stance** and makes its own choices. Can hit flyers | Workers, Generalists, Flyers | Soldiers |
-| **Flyer** | 8 | **Flies** over rocks and hills, **ranged**, raids workers. Only ranged attacks can hit it | Workers, Breakers | Soldiers, other Flyers |
+| **Autonomous** | 3 | A Generalist (same stats) that **ignores the stance** and makes its own choices | Workers | Soldiers, Flyers |
+| **Flyer** | 7 | **Flies** over rocks and hills, **ranged**, raids workers. Only ranged attacks can hit it | Workers, Breakers | Soldiers, other Flyers |
 | **Breaker** | 10 | Big and slow. Goes for the nest and ignores everything else | The nest | Everything that fights |
-| **Bomber** | 4 | Fast and fragile. **Explodes** on its first bite, hitting every enemy ground ant within 2.5 cells, and dies. Only attacks where the blast is worth its cost | Escorted pushes, armies packed around a nest | Flyers, spread-out armies, ranged fire |
+| **Bomber** | 3 | Fast and fragile. **Explodes** on its first bite, hitting every enemy ground ant within 2.5 cells, and dies. Only attacks where the blast is worth its cost | Escorted pushes, armies packed around a nest | Flyers, spread-out armies, ranged fire |
 
-The counters are the point. Flyers hit the economy, and only ranged ants (Soldiers, Autonomous ants, Flyers) can hit them back. Soldiers stop Breakers and Flyers but cost the most of the fighters. Generalists are a cheap crowd. Breakers win the game, but only if someone clears the way. Bombers punish clumping, so neither a packed defence nor a tight escort is safe.
+The counters are the point. Flyers hit the economy, and only ranged ants (Soldiers and Flyers) can hit them back. Soldiers stop Breakers and Flyers but cost the most of the fighters. Generalists are a cheap crowd. Breakers win the game, but only if someone clears the way. Bombers punish clumping, so neither a packed defence nor a tight escort is safe.
 
 ## How the AI is split
 
@@ -63,7 +63,7 @@ The Commander sets one stance for the whole colony. There are seven:
 | **Explore** | Generalists, Workers and Flyers scout unexplored areas. Every match starts here |
 | **Expand** | Focus on food. Fighters guard the workers and the piles |
 | **Defend** | Everyone who can fight stays near the nest |
-| **Amass** | Build up a strike group at the forward rally point. Don't attack yet |
+| **Amass** | Build up a strike group at the forward rally point, 40% of the way to the enemy nest. Don't attack yet. Only once we have a Breaker |
 | **Raid** | Flyers and spare Soldiers go after enemy workers |
 | **Assault** | The strike group, with its Breakers, goes for the enemy nest (fighters escort the Breakers) |
 | **Intercept** | Meet an enemy Breaker push in the field before it reaches our nest |
@@ -182,4 +182,4 @@ Each step leaves a working game. Earlier work: combat, building ants, a first ru
 1. Is the time-limit tiebreak order right?
 2. Should the enemy's food bank and build queue stay hidden?
 
-Decided: the nest doesn't heal, and attackers take 1 damage back per hit. Start with 10 food and 4 Generalists. Fog of war: terrain known from the start, sightings shared instantly, scripted opponents under the same fog. Types are fixed when built. An ant finishes its current job before switching. Cost order: Worker, Generalist, Bomber, Autonomous, Soldier, Flyer, Breaker. Flyers can hit the nest, but their AI scores it highly only during an Assault.
+Decided: the nest doesn't heal, and attackers take 1 damage back per hit. Start with 10 food and 4 Generalists. Fog of war: terrain known from the start, sightings shared instantly, scripted opponents under the same fog. Types are fixed when built. An ant finishes its current job before switching. Costs: Worker 1; Generalist, Autonomous and Bomber 3; Soldier 6; Flyer 7; Breaker 10. Flyers can hit the nest, but their AI scores it highly only during an Assault.

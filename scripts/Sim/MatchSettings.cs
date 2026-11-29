@@ -44,8 +44,11 @@ public class MatchSettings
     public float RaidMemorySeconds = 30f;
 
     // The strike group gathers between the nests, this far outside the enemy's guard area (a Soldier's
-    // sight plus one), and never past halfway.
+    // sight plus one), and no farther from home than RallyShare of the way to the enemy nest. The lookout
+    // stands farther out, at up to WatchShare of the way, so it sees pushes early.
     public float StagingGap = 8f;
+    public float RallyShare = 0.4f;
+    public float WatchShare = 0.5f;
 
     // Enemy breakers seen outside their own guard area within this long count as a push toward us.
     public float PushMemorySeconds = 10f;
@@ -92,6 +95,11 @@ public class MatchSettings
     // Living ants plus ants waiting to be built.
     public int PopulationCap = 50;
 
+    // The AI's fixed counts (Workers wanted, Breakers wanted, how many enemy Flyers count as a lot, ...) were
+    // tuned for colonies of up to this many ants. A bigger colony multiplies them all by its size over this
+    // (Blackboard.ColonyScale), so the AI still makes sense with a much higher PopulationCap.
+    public float ColonyScaleReference = 50f;
+
     // Comeback: while a colony has fewer living ants than this, its nest makes a free Generalist every
     // ComebackSeconds.
     public int ComebackBelow = 3;
@@ -100,19 +108,20 @@ public class MatchSettings
     // See docs/ANTS.md for what each type is for. Speed is a multiple of AntSpeed (5 cells/s), so a Worker
     // at 1.4 moves 7 cells/s.
     public AntStats Worker = new(Cost: 1, BuildSeconds: 1f, Hp: 2f, AntDamage: 0f, NestDamage: 0f,
-        Speed: 1.4f, Range: 1.2f, Sight: 5f, CanGather: true, CarrySpeed: 0.9f);
+        Speed: 1.4f, Range: 1.2f, Sight: 5f, CanGather: true, CarrySpeed: 0.8f, Carry: 2);
     public AntStats Generalist = new(Cost: 3, BuildSeconds: 2f, Hp: 4f, AntDamage: 0.75f, NestDamage: 0.5f,
         Speed: 1f, Range: 1.2f, Sight: 7f, CanGather: true, CarrySpeed: 0.7f);
-    public AntStats Soldier = new(Cost: 6, BuildSeconds: 2.5f, Hp: 6f, AntDamage: 1f, NestDamage: 1f,
-        Speed: 1f, Range: 3f, Sight: 7f);
-    public AntStats Autonomous = new(Cost: 5, BuildSeconds: 3f, Hp: 4f, AntDamage: 1f, NestDamage: 0.5f,
-        Speed: 1.05f, Range: 2.5f, Sight: 8f, CanGather: true, CarrySpeed: 0.7f);
-    public AntStats Flyer = new(Cost: 8, BuildSeconds: 3f, Hp: 3f, AntDamage: 0.75f, NestDamage: 0.5f,
-        Speed: 1.2f, Range: 2.5f, Sight: 10f, Flies: true);
-    public AntStats Breaker = new(Cost: 10, BuildSeconds: 5f, Hp: 10f, AntDamage: 0f, NestDamage: 3f,
-        Speed: 0.6f, Range: 1.2f, Sight: 5f);
-    public AntStats Bomber = new(Cost: 4, BuildSeconds: 2f, Hp: 3f, AntDamage: 3f, NestDamage: 2f,
-        Speed: 1.25f, Range: 1.2f, Sight: 6f, Explodes: true);
+    public AntStats Soldier = new(Cost: 6, BuildSeconds: 2f, Hp: 6f, AntDamage: 1.5f, NestDamage: 1f,
+        Speed: 1f, Range: 2.5f, Sight: 7f);
+    // The same body as a Generalist; only its AI differs (it ignores the stance).
+    public AntStats Autonomous = new(Cost: 3, BuildSeconds: 2f, Hp: 4f, AntDamage: 0.75f, NestDamage: 0.5f,
+        Speed: 1f, Range: 1.2f, Sight: 7f, CanGather: true, CarrySpeed: 0.7f);
+    public AntStats Flyer = new(Cost: 7, BuildSeconds: 3f, Hp: 3f, AntDamage: 0.75f, NestDamage: 0.5f,
+        Speed: 1.2f, Range: 3f, Sight: 10f, Flies: true);
+    public AntStats Breaker = new(Cost: 10, BuildSeconds: 5f, Hp: 12f, AntDamage: 0f, NestDamage: 3f,
+        Speed: 0.6f, Range: 1.2f, Sight: 8f);
+    public AntStats Bomber = new(Cost: 3, BuildSeconds: 1.5f, Hp: 2f, AntDamage: 2f, NestDamage: 1f,
+        Speed: 1.4f, Range: 1.2f, Sight: 6f, Explodes: true);
 
     // A Bomber's blast hits every enemy ground ant within this many cells of its target. When choosing a
     // target, a Bomber counts it as BlastPriority cells closer per food of enemies the blast would catch, and

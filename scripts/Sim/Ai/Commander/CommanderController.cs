@@ -71,6 +71,17 @@ public class CommanderController : ITeamController
 
     private Running _round;
     private bool _emergency;
+
+    // For the HUD: the round being played (0 before the first), when it started, whether the emergency
+    // override is in charge, and each allowed stance's chance at the last pick (empty for forced rounds).
+    public int RoundNumber => _round?.Number ?? 0;
+    public float RoundStart => _round?.Start ?? 0f;
+    public bool InEmergency => _emergency;
+    public IReadOnlyList<(Stance Stance, float Chance)> LastPickChances => _lastPickChances;
+    private List<(Stance Stance, float Chance)> _lastPickChances = new();
+
+    // How long a round of this stance lasts at most.
+    public float RoundLength(Stance stance) => stance == Stance.Assault ? AssaultSeconds : RoundSeconds;
     private int _rounds;
     private Random _rng;
     private readonly Queue<(float Time, int Deliveries)> _deliveryHistory = new();
@@ -181,7 +192,9 @@ public class CommanderController : ITeamController
             allowed.Add(Stance.Explore);
         if (board.KnownFood > 0)
             allowed.Add(Stance.Expand);
-        if (world.EnemyNestKnown)
+        // Amass stages an Assault, which needs Breakers: without one, a strike group would just stand in
+        // the field.
+        if (world.EnemyNestKnown && board.MyBreakers > 0)
             allowed.Add(Stance.Amass);
         if (world.EnemyNestKnown || board.EnemyGatherers.Count > 0)
             allowed.Add(Stance.Raid);
@@ -213,7 +226,8 @@ public class CommanderController : ITeamController
     {
         Stance.Defend => 1f + 2f * board.HomeDanger,
         Stance.Expand or Stance.Raid => 1f / (1f + 2f * board.DangerLevel),
-        Stance.Assault => board.StrikeGroupBreakers >= 2 ? 2.5f : board.StrikeGroupBreakers >= 1 ? 1.5f : 1f,
+        Stance.Assault => board.StrikeGroupBreakers >= 2f * board.ColonyScale ? 2.5f
+            : board.StrikeGroupBreakers >= board.ColonyScale ? 1.5f : 1f,
         Stance.Intercept => 3f + 3f * board.PushCloseness,
         _ => 1f,
     };
@@ -224,6 +238,7 @@ public class CommanderController : ITeamController
         Blackboard board = world.Board;
         Stance pick = Weights.Pick(allowed, _rng, s => SituationFactor(s, board));
         float total = allowed.Sum(s => Weights[s] * SituationFactor(s, board));
+        _lastPickChances = allowed.Select(s => (s, Weights[s] * SituationFactor(s, board) / total)).ToList();
         string push = board.PushBreakers > 0 ? $", enemy push of {board.PushBreakers} breakers {board.PushCloseness * 100:0}% of the way to us" : "";
         why = $"danger {board.Danger:0.0}, home danger {board.HomeDanger:0.00}{push}, picked from {string.Join(", ", allowed.Select(s => $"{s} {Weights[s] * SituationFactor(s, board) / total * 100:0}%"))}";
         return pick;

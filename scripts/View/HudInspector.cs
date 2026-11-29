@@ -47,7 +47,6 @@ public partial class Hud
     private Label _scoresTitle;
     private GridContainer _scores;
     private VBoxContainer _antList;
-    private Label _commanderText;
 
     // The ants listed now, so the list is only rebuilt when ants are born, die or go out of sight.
     private string _listedKey = "";
@@ -124,15 +123,12 @@ public partial class Hud
         _scores.AddThemeConstantOverride("h_separation", 14);
         _inspectorBody.AddChild(_scores);
 
+        // On the colony page, what the commander is doing and why (HudCommander), then its ants.
+        BuildCommanderSection(_inspectorBody);
+
         _antList = new VBoxContainer();
         _antList.AddThemeConstantOverride("separation", 0);
         _inspectorBody.AddChild(_antList);
-
-        // Below the ant list on the colony page: what the commander is doing and why.
-        _commanderText = MakeLabel(13, Colors.White, HorizontalAlignment.Left);
-        _commanderText.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        _commanderText.CustomMinimumSize = new Vector2(InspectorWidth - 40, 0);
-        _inspectorBody.AddChild(_commanderText);
     }
 
     private void UpdateInspector()
@@ -153,7 +149,7 @@ public partial class Hud
         _scoresTitle.Visible = showAnt;
         _scores.Visible = showAnt;
         _antList.Visible = showColony;
-        _commanderText.Visible = showColony;
+        _commanderBox.Visible = showColony;
 
         if (showAnt)
             ShowAnt(SelectedAnt);
@@ -186,7 +182,7 @@ public partial class Hud
         string text = $"Nest {NestHp(team)} / {_sim.Settings.NestHp:0}  ·  {_sim.FoodBank[team]} food  ·  " +
                       $"{_sim.AliveCount(team)} of {_sim.Settings.PopulationCap} ants\n" +
                       $"{Building(team)}  ·  lost {lost}, killed {_sim.Kills[team]}";
-        _commanderText.Text = $"\n{ControllerName(team).ToUpper()}\n{CommanderDetails(team)}";
+        UpdateCommanderSection(team);
 
         // Under fog, an enemy colony's ants are listed only while they're in sight.
         List<Ant> ants = _sim.Ants
@@ -242,7 +238,7 @@ public partial class Hud
     }
 
     private static string RowText(Ant ant) =>
-        $"    #{ant.Id}   {Describe(ant.Order.Role)}{(ant.CarryingFood ? ", with food" : "")}   ·   HP {ant.Hp:0.#}/{ant.MaxHp:0.#}";
+        $"    #{ant.Id}   {Describe(ant.Order.Role)}{(ant.CarryingFood ? $", with {ant.CarriedFood} food" : "")}   ·   HP {ant.Hp:0.#}/{ant.MaxHp:0.#}";
 
     private void ShowAnt(Ant ant)
     {
@@ -267,7 +263,7 @@ public partial class Hud
             return;
         }
 
-        _inspectorText.Text = $"Now: {Describe(ant.Order.Role)}{(ant.CarryingFood ? ", carrying food" : "")}\n" +
+        _inspectorText.Text = $"Now: {Describe(ant.Order.Role)}{(ant.CarryingFood ? $", carrying {ant.CarriedFood} food" : "")}\n" +
                               $"HP {ant.Hp:0.#} / {ant.MaxHp:0.#}  ·  kills {ant.Kills}  ·  cell {ant.Cell.X}, {ant.Cell.Y}\n\n{about}";
 
         if (ant.BestScoredAction is not Role bestRole || ant.DecisionScores.Count == 0)
@@ -329,7 +325,7 @@ public partial class Hud
         AntType.Worker => "Gathers food and never fights.",
         AntType.Generalist => "Gathers, scouts, guards and fights, as the stance asks.",
         AntType.Soldier => "Ranged fighter that can hit flyers.",
-        AntType.Autonomous => "Ranged, can hit flyers, and ignores the stance.",
+        AntType.Autonomous => "A Generalist that ignores the stance and makes its own choices.",
         AntType.Flyer => "Flies over terrain; raids gatherers.",
         AntType.Breaker => "Slow and tough; breaks nests.",
         AntType.Bomber => "Explodes on its first bite, hurting every enemy ground ant nearby.",
@@ -380,6 +376,6 @@ public partial class Hud
             MouseFilter = MouseFilterEnum.Ignore;
         }
 
-        public override void _Draw() => AntShapes.Draw(this, Type, Size / 2f, Vector2.Right, Color, 18f, unit: 0.6f);
+        public override void _Draw() => AntShapes.Draw(this, Type, Size / 2f, Vector2.Right, Color, 18f, unit: 0.6f, maxSize: AntShapes.IconMaxSize);
     }
 }

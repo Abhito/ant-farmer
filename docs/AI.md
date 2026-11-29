@@ -34,10 +34,11 @@ Worked out once per tick from what the colony knows (Millington §5.9). Army siz
 | Our fighters at home | Value of our ants that can fight and happen to be inside our guard area, whatever they're doing. There's no defender type: guarding is an action each ant's own AI can choose |
 | Enemy at their nest | Value of enemy ants (not workers) we see or remember near their nest |
 | Recent enemy army, recent enemy at their nest | The largest of those two values in the last 60 s. The colony forgets single ants after 30 s, but remembers how big the enemy's forces were for longer |
+| Colony scale | max(1, our living ants ÷ 50). Every fixed count below (Workers wanted, Breakers wanted, "3 enemy Flyers", "3 attackers at our nest", ...) is multiplied by it, so the AI was tuned for 50-ant colonies but still makes sense with a much higher population cap. At 50 ants or fewer it's exactly 1 |
 | Danger | Recent enemy army ÷ our army (every ant but Workers). Above 1, they look stronger than us. **Danger level** turns it into 0 to 1: 0 when we're at least as strong, 1 when they're twice as strong or more |
 | Home danger | Enemy ants (not workers) seen in the last 10 s inside our guard area or up to 8 cells outside it (and not at their own base), divided by our army (0 to 1) |
 | Our push / Enemy push | Our pushing Breakers (and their center), and enemy Breakers seen outside their own base in the last 10 s (center, escorted value, and closeness 0–1 to our nest) |
-| Forward rally / Watch point | A walkable point between the nests, 8 cells outside the enemy's guard area (at most halfway). Used for Amass/Assault staging and for a single lookout |
+| Forward rally / Watch point | Walkable points on the straight line between the nests, each 8 cells outside the enemy's guard area but no farther from home than a share of the way: 40% for the rally point (where Amass and Assault stage the strike group) and 50% for the single lookout, which stands farther out to see pushes early. Our nest if the nests are too close. Placed once, when the enemy nest is found |
 | Since the enemy nest was seen | Seconds since any of our ants last had the enemy nest in sight |
 | Re-scout needed | The enemy nest is known but hasn't been seen for over 60 s, so what we know about their army is out of date |
 | Explorers | Our ants exploring right now |
@@ -46,7 +47,7 @@ Worked out once per tick from what the colony knows (Millington §5.9). Army siz
 | Enemy nest known | Whether we've seen it |
 | Enemy gatherers | Enemy workers and food carriers we see or remember: raid targets |
 | Enemy army, my army | Value of known enemy ants (not workers), and of ours |
-| Enemy flyers, anti-air | Known enemy Flyers; ants that can hit flyers (Soldiers, Autonomous ants, Flyers) on each side |
+| Enemy flyers, anti-air | Known enemy Flyers; ants that can hit flyers (Soldiers and Flyers) on each side |
 | Strike group | Value of our ants waiting at the rally point, and how many are Breakers |
 | Workers | Our Workers. Generalists don't count toward the economy, since they may be busy guarding or fighting |
 
@@ -151,7 +152,7 @@ The commander only picks from stances that make sense right now:
 | Defend | Always |
 | Explore | The enemy nest is unknown, or no food is known, or less than 70% of the map is explored, or a re-scout is needed. Without this limit, Explore kept the highest weight all match (early discoveries scored well) and the colony kept returning to it long after there was little left to find |
 | Expand | We know some food |
-| Amass | The enemy nest is known |
+| Amass | The enemy nest is known and we have at least one Breaker. Amass stages an Assault, which needs Breakers; without this, the commander often picked it in the first minute and sent its starting Generalists to stand in the middle of the map |
 | Raid | The enemy nest is known, or we know enemy gatherers |
 | Assault | The enemy nest is known **and was seen in the last 60 s** (no attacking blind), we have at least one Breaker, and our army (every ant but Workers) is worth at least as much as the most enemy ants seen near their nest in the last 60 s |
 | Intercept | Enemy Breakers have been seen outside their own guard area in the last 10 s |
@@ -202,7 +203,7 @@ An Assault is set up by Amass, so **if Amass ran within the last two rounds befo
 
 ## Commander: what to build
 
-One ant in the queue at a time. If the winner costs more than we have, the commander saves up for it. Nothing is built at the 50-ant cap. **No Breakers are built while our push is underway**: they would follow it alone. Building them resumes once the push is over.
+One ant in the queue at a time. If the winner costs more than we have, the commander saves up for it. Nothing is built at the population cap (50 by default). **No Breakers are built while our push is underway**: they would follow it alone. Building them resumes once the push is over.
 
 - **Emergency first (dual utility):** if enemy attackers at our nest are worth more than our fighters there, build a Soldier.
 - **Otherwise, score every type and build the highest.** Ties go to the cheaper ant. Counts include ants already in the queue.
@@ -216,12 +217,12 @@ One ant in the queue at a time. If the winner costs more than we have, the comma
 | Breaker | 0.3 once the enemy nest is known (0.1 before) + 0.4 × Breakers missing + 0.3 × share of the enemy nest's HP gone − 0.05 per Breaker over 4 | linear |
 | Bomber | (0.1 + 0.5 × push level + 0.3 × massed) × (1 − 0.7 × enemy flyers) − 0.08 per Bomber over 3 | linear |
 
-Where:
+Where (every fixed count is multiplied by the **colony scale**, so with 200 living ants the commander wants 40 Workers and 12 Breakers, and "3 enemy Flyers" becomes 12):
 - **economy need** = (10 − our Workers) ÷ 10, between 0 and 1. It used to aim for 6 "gatherers" with Generalists counting half, which left the economy about half the size of a scripted opponent's
 - **army gap** = (recent enemy army − our army) ÷ recent enemy army, between 0 and 1
 - **anti-air gap** = (enemy Flyers − our anti-air) ÷ 3, between 0 and 1
 - **raid targets** = known enemy gatherers ÷ 4, at most 1
-- **enemy anti-air** = known enemy Soldiers, Autonomous ants and Flyers ÷ 4, at most 1
+- **enemy anti-air** = known enemy Soldiers and Flyers ÷ 4, at most 1
 - **Breakers missing** = (3 − our Breakers) ÷ 3, between 0 and 1, and 0 until the enemy nest is known. Without it the commander almost never built Breakers, so it could never Assault
 - **push level** = 0.5 + 0.5 × push closeness while an enemy push is known, else 0
 - **massed** = the most enemy ants (in food) seen near their nest recently ÷ 40, at most 1: what an Assault would walk into

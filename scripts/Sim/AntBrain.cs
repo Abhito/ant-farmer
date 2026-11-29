@@ -163,7 +163,7 @@ public static class AntBrain
 
         // Guarding grows with the number of enemy attackers at our nest, and when the enemy army looks stronger
         // than ours. Ants that can gather start lower, so with no threat they keep gathering even in Defend.
-        Role.Defend => (c.Stats.CanGather ? 0.15f : 0.3f) + 0.6f * MathF.Min(1f, c.Board.ThreatsAtHome / 3f)
+        Role.Defend => (c.Stats.CanGather ? 0.15f : 0.3f) + 0.6f * MathF.Min(1f, c.Board.ThreatsAtHome / (3f * c.Board.ColonyScale))
                        + 0.3f * c.Board.DangerLevel,
 
         Role.Intercept => FightScore(c),

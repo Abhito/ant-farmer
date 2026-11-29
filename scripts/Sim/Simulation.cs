@@ -564,7 +564,7 @@ public class Simulation
             }
 
             if (ant.CarryingFood && ant.CarriedFrom != null)
-                ant.CarriedFrom.Amount++;
+                ant.CarriedFrom.Amount += ant.CarriedFood;
 
             ant.DiedTick = Tick;
             ant.Kill();
@@ -591,14 +591,15 @@ public class Simulation
         if (!ant.CarryingFood)
             return;
 
-        ant.CarryingFood = false;
+        int amount = ant.CarriedFood;
+        ant.CarriedFood = 0;
         ant.CarriedFrom = null;
         ant.TargetFood = null;
         if (IsOver)
             return;
 
-        _deliveries[ant.Team]++;
-        _foodBank[ant.Team]++;
+        _deliveries[ant.Team] += amount;
+        _foodBank[ant.Team] += amount;
     }
 
     private void CheckForEnd()

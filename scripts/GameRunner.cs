@@ -335,7 +335,8 @@ public partial class GameRunner : Node
             Select(null);
     }
 
-    // The living, visible ant nearest this point on the map, within this many cells.
+    // The living, visible ant nearest this point on the map, within this many cells of its drawn body's edge
+    // (measured as for a Soldier-sized ant, so a big Breaker can be clicked anywhere on its body).
     private Ant AntAt(Vector2 local, float within)
     {
         Vector2 grid = local / MapView.TileSize - new Vector2(0.5f, 0.5f);
@@ -346,7 +347,8 @@ public partial class GameRunner : Node
             if (ant.IsDead || (FogView.Team is Team fog && ant.Team != fog && !Sim.Knowledge(fog).IsVisible(ant)))
                 continue;
 
-            float distance = AntView.DrawnPosition(ant).DistanceTo(grid);
+            float extra = Mathf.Max(0f, AntShapes.Size(ant.Type) - AntShapes.Size(AntType.Soldier));
+            float distance = AntView.DrawnPosition(ant).DistanceTo(grid) - extra;
             if (distance < best)
             {
                 best = distance;

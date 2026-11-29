@@ -26,16 +26,22 @@ public static class AntShapes
     {
         AntType.Worker => 0.32f,
         AntType.Flyer => 0.36f,
-        AntType.Breaker => 0.62f,
+        AntType.Breaker => 1.2f,   // three times a Soldier
         AntType.Bomber => 0.34f,
         _ => 0.4f,
     };
 
-    /// <summary>Draws one ant. Unit is how many pixels a mark's line width and gap scale from.</summary>
+    // The largest body drawn in a small icon (legend, inspector), so a Breaker still fits its row.
+    public const float IconMaxSize = 0.62f;
+
+    /// <summary>
+    /// Draws one ant. Unit is how many pixels a mark's line width and gap scale from. MaxSize caps the body
+    /// radius (as a share of a tile), for icons.
+    /// </summary>
     public static void Draw(CanvasItem canvas, AntType type, Vector2 center, Vector2 heading, Color teamColor,
-        float tile, bool carrying = false, float unit = 1f)
+        float tile, bool carrying = false, float unit = 1f, float maxSize = float.MaxValue)
     {
-        float body = tile * Size(type);
+        float body = tile * Mathf.Min(Size(type), maxSize);
         float head = body * 0.57f;
         float line = 2.5f * unit;
 

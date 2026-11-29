@@ -15,12 +15,12 @@ public enum AntType
 /// <summary>
 /// One type's numbers. Speed is a multiple of MatchSettings.AntSpeed. BuildSeconds is how long the nest
 /// takes to make one. Range is how far its attacks reach, Sight how far it sees. CarrySpeed multiplies
-/// its speed while it carries food. Explodes: its first bite is a blast (AntDamage to every enemy ground ant
+/// its speed while it carries food, and Carry is how much food it can hold at once. Explodes: its first bite is a blast (AntDamage to every enemy ground ant
 /// within MatchSettings.BlastRadius of the target) and its first nest hit deals NestDamage; either kills it.
 /// </summary>
 public readonly record struct AntStats(int Cost, float BuildSeconds, float Hp, float AntDamage, float NestDamage,
     float Speed, float Range, float Sight, bool Flies = false, bool CanGather = false, float CarrySpeed = 1f,
-    bool Explodes = false);
+    bool Explodes = false, int Carry = 1);
 
 /// <summary>Which orders each type follows. An ant's type is set at spawn and never changes.</summary>
 public static class AntTypes

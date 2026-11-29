@@ -5,7 +5,9 @@ using Godot;
 
 namespace AntFarmer.Sim;
 
-/// <summary>Walk to a pile, take one food, carry it home, repeat.</summary>
+/// <summary>
+/// Walk to a pile, take as much food as the ant can carry (if the pile has it), carry it home, repeat.
+/// </summary>
 public static class GatherBehavior
 {
     public static void Update(Ant ant, Simulation sim)
@@ -47,10 +49,14 @@ public static class GatherBehavior
 
         ant.GoTo(ant.TargetFood.Cell, sim.PathfinderFor(ant));
 
-        // An empty pile means waiting for it to regrow, or picking another one next tick.
+        // An empty pile means waiting for it to regrow, or picking another one next tick. An ant that can
+        // carry more fills up from the same pile, but doesn't wait for more to grow.
         if (ant.Arrived && ant.Cell == ant.TargetFood.Cell && sim.TakeFood(ant.TargetFood))
         {
-            ant.CarryingFood = true;
+            ant.CarriedFood = 1;
+            int capacity = sim.Stats(ant).Carry;
+            while (ant.CarriedFood < capacity && sim.TakeFood(ant.TargetFood))
+                ant.CarriedFood++;
             ant.CarriedFrom = ant.TargetFood;
             CarryHome(ant, sim);
         }

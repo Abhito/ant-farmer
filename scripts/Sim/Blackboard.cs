@@ -49,6 +49,12 @@ public class Blackboard
     public int MyWorkers { get; private set; }
     public int MyBreakers { get; private set; }
 
+    // Our living ants, and how much bigger the colony is than the size the AI's fixed counts were tuned for:
+    // max(1, living ants / ColonyScaleReference). Every fixed count the AI uses is multiplied by it, so a
+    // 50-ant game plays exactly as tuned and a 500-ant game wants ten times the Workers, Breakers and so on.
+    public int MyAnts { get; private set; }
+    public float ColonyScale { get; private set; } = 1f;
+
     // Where the strike group gathers. During Amass and Assault: between the nests, just outside the enemy's
     // sight (Millington §6.1.1, tactical locations). Otherwise, and until the enemy nest is found or if the
     // nests are too close, our own nest.
@@ -120,7 +126,7 @@ public class Blackboard
     public Vector2I? RaidedSpot { get; private set; }
 
     // Gatherer losses away from home as 0 to 1: 1 at 2 or more.
-    public float RaidLevel => System.Math.Min(1f, GathererLossesAway / 2f);
+    public float RaidLevel => System.Math.Min(1f, GathererLossesAway / (2f * ColonyScale));
 
     private readonly HashSet<int> _deadSeen = new();
     private readonly List<(int Tick, Vector2I Cell)> _workerLosses = new();
@@ -128,6 +134,7 @@ public class Blackboard
     private readonly Queue<(int Tick, float Army, float AtTheirNest)> _forceSightings = new();
 
     private Vector2I? _forwardRally;
+    private Vector2I? _watchSpot;
 
     public Blackboard(Team team) => Team = team;
 
@@ -144,9 +151,12 @@ public class Blackboard
         EnemyNestCenter = EnemyNestKnown ? Center(sim.Map.Nests[enemyTeam]) : HomeCenter;
         bool staging = sim.Stance(Team) is Stance.Amass or Stance.Assault;
         if (EnemyNestKnown)
-            _forwardRally ??= ForwardRally(sim);
+        {
+            _forwardRally ??= ForwardPoint(sim, sim.Settings.RallyShare);
+            _watchSpot ??= ForwardPoint(sim, sim.Settings.WatchShare);
+        }
         RallyPoint = EnemyNestKnown && staging ? _forwardRally.Value : HomePoint;
-        WatchPoint = EnemyNestKnown ? _forwardRally.Value : HomePoint;
+        WatchPoint = EnemyNestKnown ? _watchSpot.Value : HomePoint;
         KnownFood = knowledge.Piles.Count;
 
         ThreatsAtHome = 0;
@@ -203,6 +213,7 @@ public class Blackboard
         StrikeGroupBreakers = 0;
         MyWorkers = 0;
         MyBreakers = 0;
+        MyAnts = 0;
         MyFlyers = 0;
         Watchers = 0;
         WatcherId = -1;
@@ -219,6 +230,8 @@ public class Blackboard
                     _workerLosses.Add((sim.Tick, ant.Cell));
                 continue;
             }
+
+            MyAnts++;
 
             AntStats stats = sim.Stats(ant);
             if (ant.Type == AntType.Worker)
@@ -254,6 +267,7 @@ public class Blackboard
             }
         }
 
+        ColonyScale = System.Math.Max(1f, MyAnts / sim.Settings.ColonyScaleReference);
         UpdatePushes(sim, knowledge, enemyTeam);
         WatchNeeded = EnemyNestKnown && WatchPoint != HomePoint && Watchers == 0;
 
@@ -320,12 +334,13 @@ public class Blackboard
         PushCloseness = between <= 0f ? 1f : System.Math.Clamp(1f - sim.DistanceFromNest(Team, PushCenter) / between, 0f, 1f);
     }
 
-    // On the line between the nests: StagingGap outside the enemy guard area, but no more than halfway,
-    // on a walkable cell our ground ants can reach. Our nest if the nests are too close for that.
-    private Vector2I ForwardRally(Simulation sim)
+    // On the line between the nests: StagingGap outside the enemy guard area, but no farther from home than
+    // this share of the way, on a walkable cell our ground ants can reach. Our nest if the nests are too
+    // close for that.
+    private Vector2I ForwardPoint(Simulation sim, float share)
     {
         float between = HomeCenter.DistanceTo(EnemyNestCenter);
-        float fromHome = System.Math.Min(between / 2f, between - (sim.DefendLeash + sim.Settings.StagingGap));
+        float fromHome = System.Math.Min(between * share, between - (sim.DefendLeash + sim.Settings.StagingGap));
         if (fromHome <= sim.DefendLeash)
             return HomePoint;
 

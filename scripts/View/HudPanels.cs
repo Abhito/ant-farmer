@@ -118,7 +118,7 @@ public partial class Hud
             (AntType.Worker, "Worker: gathers, never fights"),
             (AntType.Generalist, "Generalist: does what the stance asks"),
             (AntType.Soldier, "Soldier: ranged fighter, hits flyers"),
-            (AntType.Autonomous, "Autonomous: ranged, ignores the stance"),
+            (AntType.Autonomous, "Autonomous: a Generalist that ignores the stance"),
             (AntType.Flyer, "Flyer: flies over terrain, raids"),
             (AntType.Breaker, "Breaker: breaks the nest"),
             (AntType.Bomber, "Bomber: explodes on clumps of enemies"),
@@ -137,7 +137,7 @@ public partial class Hud
             for (int i = 0; i < Rows.Length; i++)
             {
                 float y = 22 + Row * i + Row / 2;
-                AntShapes.Draw(this, Rows[i].Type, new Vector2(18, y), Vector2.Right, MapView.TeamColor(Team.Red), Tile, unit: 0.6f);
+                AntShapes.Draw(this, Rows[i].Type, new Vector2(18, y), Vector2.Right, MapView.TeamColor(Team.Red), Tile, unit: 0.6f, maxSize: AntShapes.IconMaxSize);
                 DrawString(font, new Vector2(48, y + 5), Rows[i].Text, fontSize: 13);
             }
         }
