@@ -1,198 +1,484 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
+<title>Ant Farmer — Colony AI Architecture</title>
 <style>
-  html, body { margin: 0; background: #ffffff; }
-  svg { display: block; font-family: "Segoe UI", Arial, sans-serif; }
-  .title { font-size: 21px; font-weight: 700; fill: #1f2937; }
-  .sub { font-size: 15px; fill: #374151; }
-  .small { font-size: 14px; fill: #374151; }
-  .chipTitle { font-size: 17px; font-weight: 700; fill: #1e3a8a; }
-  .chipTitleG { font-size: 16px; font-weight: 700; fill: #14532d; }
-  .chipTitleP { font-size: 17px; font-weight: 700; fill: #581c87; }
-  .chipText { font-size: 14px; fill: #1f2937; }
-  .label { font-size: 16px; font-weight: 700; fill: #111827; }
-  .note { font-size: 14px; fill: #4b5563; font-style: italic; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 1600px;
+    height: 980px;
+    background: #ffffff;
+    overflow: hidden;
+  }
+  svg {
+    display: block;
+    font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+  .page-title { font-size: 26px; font-weight: 700; fill: #0f172a; letter-spacing: -0.4px; }
+  .page-sub { font-size: 14px; font-weight: 400; fill: #475569; }
+  .legend-text { font-size: 12.5px; font-weight: 600; fill: #334155; }
+
+  .layer-title-blue { font-size: 17px; font-weight: 700; fill: #1e3a8a; }
+  .layer-title-purple { font-size: 17px; font-weight: 700; fill: #5b21b6; }
+  .layer-title-green { font-size: 17px; font-weight: 700; fill: #166534; }
+  .layer-code { font-size: 12.5px; font-weight: 600; fill: #64748b; font-family: "Consolas", "Cascadia Mono", monospace; }
+  .layer-meta { font-size: 12.5px; font-weight: 500; fill: #475569; }
+
+  .card-title-blue { font-size: 14.5px; font-weight: 700; fill: #1e3a8a; }
+  .card-title-red { font-size: 14.5px; font-weight: 700; fill: #991b1b; }
+  .card-title-purple { font-size: 14.5px; font-weight: 700; fill: #5b21b6; }
+  .card-title-green { font-size: 13.5px; font-weight: 700; fill: #166534; }
+  .card-title-slate { font-size: 13.5px; font-weight: 700; fill: #0f172a; }
+
+  .body { font-size: 12.5px; font-weight: 400; fill: #334155; }
+  .body-bold { font-size: 12.5px; font-weight: 700; fill: #0f172a; }
+  .body-sm { font-size: 12px; font-weight: 400; fill: #475569; }
+  .body-sm-bold { font-size: 12px; font-weight: 700; fill: #1e293b; }
+
+  .badge-text { font-size: 10.5px; font-weight: 700; letter-spacing: 0.4px; }
+  .arrow-label { font-size: 11.5px; font-weight: 600; fill: #334155; }
+  .arrow-label-red { font-size: 11.5px; font-weight: 700; fill: #b91c1c; }
+  .arrow-label-purple { font-size: 11.5px; font-weight: 600; fill: #6d28d9; }
+  .arrow-label-blue { font-size: 11.5px; font-weight: 600; fill: #1d4ed8; }
+  .arrow-label-green { font-size: 11px; font-weight: 600; fill: #15803d; }
+
+  .stance-name { font-size: 13.5px; font-weight: 700; fill: #0f172a; }
+  .stance-boost { font-size: 12px; font-weight: 600; fill: #1d4ed8; }
+  .stance-boost-red { font-size: 12px; font-weight: 600; fill: #b91c1c; }
 </style>
 </head>
 <body>
-<svg width="1400" height="1218" viewBox="0 0 1400 1218" xmlns="http://www.w3.org/2000/svg">
+<svg width="1600" height="980" viewBox="0 0 1600 980" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
-      <path d="M0,0 L10,5 L0,10 z" fill="#374151"/>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="1" stdDeviation="1.5" flood-color="#0f172a" flood-opacity="0.05"/>
+    </filter>
+    <marker id="arrSlate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,1 L9,5 L0,9 z" fill="#334155"/>
     </marker>
-    <marker id="arrowSmall" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-      <path d="M0,0 L10,5 L0,10 z" fill="#1e3a8a"/>
+    <marker id="arrBlue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,1 L9,5 L0,9 z" fill="#2563eb"/>
     </marker>
-    <marker id="arrowPurple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-      <path d="M0,0 L10,5 L0,10 z" fill="#581c87"/>
+    <marker id="arrBlueSm" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,1 L9,5 L0,9 z" fill="#2563eb"/>
+    </marker>
+    <marker id="arrRed" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,1 L9,5 L0,9 z" fill="#dc2626"/>
+    </marker>
+    <marker id="arrPurple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,1 L9,5 L0,9 z" fill="#7c3aed"/>
+    </marker>
+    <marker id="arrGreen" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0,1 L9,5 L0,9 z" fill="#16a34a"/>
     </marker>
   </defs>
 
-  <!-- Commander layer -->
-  <rect x="40" y="25" width="1320" height="255" rx="14" fill="#eff6ff" stroke="#2563eb" stroke-width="2.5"/>
-  <text x="70" y="62" class="title">Commander: CommanderController</text>
-  <text x="1330" y="62" class="sub" text-anchor="end">one per side, decides every 0.5 s</text>
+  <!-- Clean white background -->
+  <rect x="0" y="0" width="1600" height="980" fill="#ffffff"/>
 
-  <g>
-    <rect x="75" y="85" width="290" height="130" rx="10" fill="#ffffff" stroke="#93c5fd" stroke-width="2"/>
-    <text x="220" y="115" class="chipTitle" text-anchor="middle">1. Emergency check</text>
-    <text x="220" y="143" class="chipText" text-anchor="middle">enemies at our nest outweigh</text>
-    <text x="220" y="163" class="chipText" text-anchor="middle">our fighters there → Defend</text>
-    <text x="220" y="183" class="chipText" text-anchor="middle">at once, build Soldiers</text>
-    <text x="220" y="203" class="small" text-anchor="middle" style="fill:#6b7280">(dual utility)</text>
+  <!-- ===================================================================== -->
+  <!-- HEADER & LEGEND                                                       -->
+  <!-- ===================================================================== -->
+  <text x="44" y="42" class="page-title">Ant Farmer — Colony AI Architecture</text>
+  <text x="44" y="65" class="page-sub">Two-tier AI over shared fog of war: a Commander sets colony-wide stance and production; each ant independently chooses its own job.</text>
 
-    <rect x="400" y="85" width="290" height="130" rx="10" fill="#ffffff" stroke="#93c5fd" stroke-width="2"/>
-    <text x="545" y="115" class="chipTitle" text-anchor="middle">2. Pick a stance</text>
-    <text x="545" y="143" class="chipText" text-anchor="middle">a round lasts 20 s (Assault: its push):</text>
-    <text x="545" y="163" class="chipText" text-anchor="middle">draw from the allowed stances by</text>
-    <text x="545" y="183" class="chipText" text-anchor="middle">learned weight × situation</text>
-    <text x="545" y="203" class="small" text-anchor="middle" style="fill:#6b7280">(dynamic scripting)</text>
+  <!-- Legend (top-right) -->
+  <g transform="translate(994, 24)">
+    <rect x="0" y="0" width="574" height="34" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+    <rect x="14" y="11" width="12" height="12" rx="3" fill="#eff6ff" stroke="#2563eb" stroke-width="1.75"/>
+    <text x="32" y="21" class="legend-text">Decision AI</text>
 
-    <rect x="725" y="85" width="290" height="130" rx="10" fill="#ffffff" stroke="#93c5fd" stroke-width="2"/>
-    <text x="870" y="115" class="chipTitle" text-anchor="middle">3. Learn</text>
-    <text x="870" y="143" class="chipText" text-anchor="middle">score each round in food: kills,</text>
-    <text x="870" y="163" class="chipText" text-anchor="middle">losses, nest damage, extra food</text>
-    <text x="870" y="183" class="chipText" text-anchor="middle">→ raise or lower that stance's weight</text>
+    <rect x="124" y="11" width="12" height="12" rx="3" fill="#fff5f5" stroke="#dc2626" stroke-width="1.75"/>
+    <text x="142" y="21" class="legend-text">Emergency override</text>
 
-    <rect x="1050" y="85" width="275" height="130" rx="10" fill="#ffffff" stroke="#93c5fd" stroke-width="2"/>
-    <text x="1187" y="115" class="chipTitle" text-anchor="middle">4. Build</text>
-    <text x="1187" y="143" class="chipText" text-anchor="middle">score each ant type, +0.3 for</text>
-    <text x="1187" y="163" class="chipText" text-anchor="middle">the stance's type; counts grow</text>
-    <text x="1187" y="183" class="chipText" text-anchor="middle">with the colony's size</text>
-    <text x="1187" y="203" class="small" text-anchor="middle" style="fill:#6b7280">(utility)</text>
+    <rect x="284" y="11" width="12" height="12" rx="3" fill="#faf7ff" stroke="#7c3aed" stroke-width="1.75"/>
+    <text x="302" y="21" class="legend-text">Shared knowledge</text>
 
-    <line x1="367" y1="150" x2="396" y2="150" stroke="#1e3a8a" stroke-width="2.5" marker-end="url(#arrowSmall)"/>
-    <line x1="692" y1="150" x2="721" y2="150" stroke="#1e3a8a" stroke-width="2.5" marker-end="url(#arrowSmall)"/>
-    <line x1="1017" y1="150" x2="1046" y2="150" stroke="#1e3a8a" stroke-width="2.5" marker-end="url(#arrowSmall)"/>
-  </g>
-  <text x="700" y="245" class="note" text-anchor="middle">Stances: Explore · Expand · Defend · Amass · Raid · Assault · Intercept. A new enemy Breaker push forces a fresh pick after 5 s.</text>
-  <text x="700" y="266" class="note" text-anchor="middle">Scripted opponents (Baseline, Rush, Economy, Turtle, Raider) plug in here too: fixed stances and build orders, same ants.</text>
-
-  <!-- Interface arrows -->
-  <line x1="270" y1="425" x2="270" y2="286" stroke="#374151" stroke-width="3" marker-end="url(#arrow)"/>
-  <text x="295" y="318" class="label">WorldSnapshot (what the Commander sees)</text>
-  <text x="295" y="342" class="small">only what our ants have seen (fog of war):</text>
-  <text x="295" y="362" class="small">known piles, enemy ants where last seen, the enemy nest</text>
-  <text x="295" y="382" class="small">once found, our own ants, food and build queue,</text>
-  <text x="295" y="402" class="small">plus the blackboard's facts</text>
-
-  <line x1="1130" y1="286" x2="1130" y2="425" stroke="#374151" stroke-width="3" marker-end="url(#arrow)"/>
-  <text x="1105" y="318" class="label" text-anchor="end">TeamOrders (what the Commander decides)</text>
-  <text x="1105" y="342" class="small" text-anchor="end">one stance for the whole colony,</text>
-  <text x="1105" y="362" class="small" text-anchor="end">and which ant type to build next</text>
-  <text x="1105" y="382" class="small" text-anchor="end">no orders to single ants:</text>
-  <text x="1105" y="402" class="small" text-anchor="end">each ant decides for itself (below)</text>
-
-  <!-- Shared knowledge -->
-  <rect x="40" y="430" width="1320" height="130" rx="14" fill="#faf5ff" stroke="#9333ea" stroke-width="2.5"/>
-  <text x="70" y="466" class="title">What the colony knows</text>
-  <text x="1330" y="466" class="sub" text-anchor="end">updated every tick</text>
-  <rect x="75" y="480" width="560" height="64" rx="10" fill="#ffffff" stroke="#d8b4fe" stroke-width="2"/>
-  <text x="355" y="505" class="chipTitleP" text-anchor="middle">ColonyKnowledge (fog of war)</text>
-  <text x="355" y="528" class="chipText" text-anchor="middle">anything one ant sees is shared at once: ground, piles, enemy nest, enemies</text>
-  <rect x="705" y="480" width="620" height="64" rx="10" fill="#ffffff" stroke="#d8b4fe" stroke-width="2"/>
-  <text x="1015" y="505" class="chipTitleP" text-anchor="middle">Blackboard (facts worked out from it)</text>
-  <text x="1015" y="528" class="chipText" text-anchor="middle">army sizes and danger, threats at home, enemy and our pushes, rally point, colony scale</text>
-  <line x1="637" y1="512" x2="701" y2="512" stroke="#581c87" stroke-width="2.5" marker-end="url(#arrowPurple)"/>
-
-  <line x1="700" y1="562" x2="700" y2="600" stroke="#374151" stroke-width="3" marker-end="url(#arrow)"/>
-  <text x="715" y="587" class="small">stance + blackboard + what the ant sees around it</text>
-
-  <!-- Ant AI -->
-  <rect x="40" y="605" width="1320" height="195" rx="14" fill="#eff6ff" stroke="#2563eb" stroke-width="2.5"/>
-  <text x="70" y="642" class="title">Ant AI: AntBrain (every ant decides for itself)</text>
-  <text x="1330" y="642" class="sub" text-anchor="end">each ant rethinks every 0.5 s, spread across ticks</text>
-
-  <rect x="75" y="660" width="290" height="92" rx="10" fill="#ffffff" stroke="#93c5fd" stroke-width="2"/>
-  <text x="220" y="688" class="chipTitle" text-anchor="middle">Score each action</text>
-  <text x="220" y="714" class="chipText" text-anchor="middle">only the actions its type allows,</text>
-  <text x="220" y="734" class="chipText" text-anchor="middle">from odds, HP, distance, facts</text>
-
-  <rect x="400" y="660" width="290" height="92" rx="10" fill="#ffffff" stroke="#93c5fd" stroke-width="2"/>
-  <text x="545" y="688" class="chipTitle" text-anchor="middle">× stance multiplier</text>
-  <text x="545" y="714" class="chipText" text-anchor="middle">e.g. Gather ×1.5 in Expand,</text>
-  <text x="545" y="734" class="chipText" text-anchor="middle">Attack ×2 in Assault</text>
-
-  <rect x="725" y="660" width="290" height="92" rx="10" fill="#ffffff" stroke="#93c5fd" stroke-width="2"/>
-  <text x="870" y="688" class="chipTitle" text-anchor="middle">Hold steady</text>
-  <text x="870" y="714" class="chipText" text-anchor="middle">beat the current job by 0.05 (0.5</text>
-  <text x="870" y="734" class="chipText" text-anchor="middle">in the first 2 s); finish deliveries</text>
-
-  <rect x="1050" y="660" width="275" height="92" rx="10" fill="#ffffff" stroke="#93c5fd" stroke-width="2"/>
-  <text x="1187" y="688" class="chipTitle" text-anchor="middle">Best action wins</text>
-  <text x="1187" y="714" class="chipText" text-anchor="middle">it becomes the ant's role;</text>
-  <text x="1187" y="734" class="chipText" text-anchor="middle">nothing worth doing → wait home</text>
-
-  <line x1="367" y1="706" x2="396" y2="706" stroke="#1e3a8a" stroke-width="2.5" marker-end="url(#arrowSmall)"/>
-  <line x1="692" y1="706" x2="721" y2="706" stroke="#1e3a8a" stroke-width="2.5" marker-end="url(#arrowSmall)"/>
-  <line x1="1017" y1="706" x2="1046" y2="706" stroke="#1e3a8a" stroke-width="2.5" marker-end="url(#arrowSmall)"/>
-  <text x="700" y="783" class="note" text-anchor="middle">Utility AI. Autonomous ants skip the stance. Breakers keep walking once they set off; Bombers only attack where the blast is worth their cost.</text>
-
-  <line x1="700" y1="802" x2="700" y2="837" stroke="#374151" stroke-width="3" marker-end="url(#arrow)"/>
-
-  <!-- Behaviors -->
-  <rect x="40" y="842" width="1320" height="210" rx="14" fill="#f0fdf4" stroke="#16a34a" stroke-width="2.5"/>
-  <text x="70" y="878" class="title">Role behaviors</text>
-  <text x="1330" y="878" class="sub" text-anchor="end">run every tick (10 per second) for every ant; all attacks land together at the end of the tick</text>
-
-  <g>
-    <rect x="75" y="895" width="238" height="66" rx="10" fill="#ffffff" stroke="#86efac" stroke-width="2"/>
-    <text x="194" y="920" class="chipTitleG" text-anchor="middle">Gather</text>
-    <text x="194" y="943" class="chipText" text-anchor="middle">nearest pile, carry 1–2 food home</text>
-
-    <rect x="328" y="895" width="238" height="66" rx="10" fill="#ffffff" stroke="#86efac" stroke-width="2"/>
-    <text x="447" y="920" class="chipTitleG" text-anchor="middle">Explore</text>
-    <text x="447" y="943" class="chipText" text-anchor="middle">unseen ground; re-scout their nest</text>
-
-    <rect x="581" y="895" width="238" height="66" rx="10" fill="#ffffff" stroke="#86efac" stroke-width="2"/>
-    <text x="700" y="920" class="chipTitleG" text-anchor="middle">Guard</text>
-    <text x="700" y="943" class="chipText" text-anchor="middle">chase intruders near the nest</text>
-
-    <rect x="834" y="895" width="238" height="66" rx="10" fill="#ffffff" stroke="#86efac" stroke-width="2"/>
-    <text x="953" y="920" class="chipTitleG" text-anchor="middle">Fight</text>
-    <text x="953" y="943" class="chipText" text-anchor="middle">best target in sight, Breakers first</text>
-
-    <rect x="1087" y="895" width="238" height="66" rx="10" fill="#ffffff" stroke="#86efac" stroke-width="2"/>
-    <text x="1206" y="920" class="chipTitleG" text-anchor="middle">Flee</text>
-    <text x="1206" y="943" class="chipText" text-anchor="middle">run home when outmatched</text>
-
-    <rect x="75" y="972" width="238" height="66" rx="10" fill="#ffffff" stroke="#86efac" stroke-width="2"/>
-    <text x="194" y="997" class="chipTitleG" text-anchor="middle">Join group</text>
-    <text x="194" y="1020" class="chipText" text-anchor="middle">wait at the rally point</text>
-
-    <rect x="328" y="972" width="238" height="66" rx="10" fill="#ffffff" stroke="#86efac" stroke-width="2"/>
-    <text x="447" y="997" class="chipTitleG" text-anchor="middle">Attack nest</text>
-    <text x="447" y="1020" class="chipText" text-anchor="middle">Breakers push; others escort one</text>
-
-    <rect x="581" y="972" width="238" height="66" rx="10" fill="#ffffff" stroke="#86efac" stroke-width="2"/>
-    <text x="700" y="997" class="chipTitleG" text-anchor="middle">Stop push</text>
-    <text x="700" y="1020" class="chipText" text-anchor="middle">group up in front of a push, strike</text>
-
-    <rect x="834" y="972" width="238" height="66" rx="10" fill="#ffffff" stroke="#86efac" stroke-width="2"/>
-    <text x="953" y="997" class="chipTitleG" text-anchor="middle">Raid</text>
-    <text x="953" y="1020" class="chipText" text-anchor="middle">hunt enemy gatherers</text>
-
-    <rect x="1087" y="972" width="238" height="66" rx="10" fill="#ffffff" stroke="#86efac" stroke-width="2"/>
-    <text x="1206" y="997" class="chipTitleG" text-anchor="middle">Keep watch</text>
-    <text x="1206" y="1020" class="chipText" text-anchor="middle">one lookout between the nests</text>
+    <rect x="434" y="11" width="12" height="12" rx="3" fill="#f3fcf6" stroke="#16a34a" stroke-width="1.75"/>
+    <text x="452" y="21" class="legend-text">Execution &amp; routes</text>
   </g>
 
-  <line x1="700" y1="1054" x2="700" y2="1089" stroke="#374151" stroke-width="3" marker-end="url(#arrow)"/>
+  <!-- ===================================================================== -->
+  <!-- LEFT COLUMN: SHARED KNOWLEDGE (x: 44..404, width 360, y: 86..704)     -->
+  <!-- ===================================================================== -->
+  <g id="shared-knowledge">
+    <rect x="44" y="86" width="360" height="618" rx="12" fill="#faf7ff" stroke="#7c3aed" stroke-width="2"/>
+    <text x="64" y="116" class="layer-title-purple">Shared Knowledge</text>
+    <text x="384" y="115" class="layer-meta" text-anchor="end" style="fill:#6d28d9;">updated every tick</text>
 
-  <!-- Pathfinder -->
-  <rect x="40" y="1094" width="1320" height="70" rx="14" fill="#f0fdf4" stroke="#16a34a" stroke-width="2.5"/>
-  <text x="70" y="1126" class="title">Pathfinder (our C#)</text>
-  <text x="70" y="1151" class="sub">A* on the grid (rock blocks, climbing costs more), with cached cost maps for busy goals like the nests; Flyers fly straight</text>
+    <!-- Fog of War Card -->
+    <rect x="64" y="134" width="320" height="164" rx="8" fill="#ffffff" stroke="#ddd6fe" stroke-width="1.5" filter="url(#cardShadow)"/>
+    <text x="80" y="159" class="card-title-purple">Fog of War</text>
+    <text x="368" y="159" class="layer-code" text-anchor="end">ColonyKnowledge</text>
+    <line x1="80" y1="169" x2="368" y2="169" stroke="#f3e8ff" stroke-width="1"/>
 
-  <!-- Legend -->
-  <rect x="40" y="1190" width="22" height="16" rx="3" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
-  <text x="70" y="1204" class="small">our AI: decides WHAT to do</text>
-  <rect x="360" y="1190" width="22" height="16" rx="3" fill="#faf5ff" stroke="#9333ea" stroke-width="2"/>
-  <text x="390" y="1204" class="small">what the colony KNOWS (shared by both AI layers)</text>
-  <rect x="800" y="1190" width="22" height="16" rx="3" fill="#f0fdf4" stroke="#16a34a" stroke-width="2"/>
-  <text x="830" y="1204" class="small">our game code: decides HOW and finds the ROUTE</text>
+    <circle cx="86" cy="189" r="3" fill="#7c3aed"/>
+    <text x="97" y="193" class="body"><tspan class="body-bold">Shared instantly</tspan> across the colony</text>
+    <text x="97" y="210" class="body-sm">whenever any ant or the nest sees it.</text>
+
+    <circle cx="86" cy="232" r="3" fill="#7c3aed"/>
+    <text x="97" y="236" class="body">Terrain, food, enemy nest &amp; last-seen foes.</text>
+
+    <rect x="80" y="254" width="288" height="30" rx="6" fill="#f5f3ff" stroke="#e9d5ff" stroke-width="1"/>
+    <text x="224" y="273" class="body-sm-bold" text-anchor="middle" style="fill:#5b21b6;">AI reads only this — never hidden world state</text>
+
+    <!-- Down Arrow: Fog of War -> Blackboard -->
+    <line x1="224" y1="298" x2="224" y2="332" stroke="#7c3aed" stroke-width="2" marker-end="url(#arrPurple)"/>
+    <text x="236" y="320" class="arrow-label-purple">distilled into colony facts</text>
+
+    <!-- Blackboard Card (5 crisp, roomy core fact groups) -->
+    <rect x="64" y="338" width="320" height="346" rx="8" fill="#ffffff" stroke="#ddd6fe" stroke-width="1.5" filter="url(#cardShadow)"/>
+    <text x="80" y="363" class="card-title-purple">Blackboard</text>
+    <text x="368" y="363" class="body-sm" text-anchor="end" style="fill:#6d28d9;">armies valued in food</text>
+    <line x1="80" y1="373" x2="368" y2="373" stroke="#ede9fe" stroke-width="1"/>
+
+    <!-- Row 1 -->
+    <text x="80" y="396" class="body-bold" style="fill:#991b1b;">Emergency &amp; home danger</text>
+    <text x="80" y="414" class="body-sm">Whether attackers at our nest outweigh</text>
+    <text x="80" y="430" class="body-sm">our fighters there, plus nearby home threat</text>
+    <line x1="80" y1="442" x2="368" y2="442" stroke="#f3e8ff" stroke-width="1"/>
+
+    <!-- Row 2 -->
+    <text x="80" y="464" class="body-bold">Enemy push</text>
+    <text x="80" y="482" class="body-sm">Enemy Breakers spotted outside their base</text>
+    <text x="80" y="498" class="body-sm">and how close they are to ours</text>
+    <line x1="80" y1="510" x2="368" y2="510" stroke="#f3e8ff" stroke-width="1"/>
+
+    <!-- Row 3 -->
+    <text x="80" y="532" class="body-bold">Rally point &amp; strike group</text>
+    <text x="80" y="550" class="body-sm">Forward staging spot (40% of the way to</text>
+    <text x="80" y="566" class="body-sm">their nest) and our ants gathered there</text>
+    <line x1="80" y1="578" x2="368" y2="578" stroke="#f3e8ff" stroke-width="1"/>
+
+    <!-- Row 4 -->
+    <text x="80" y="600" class="body-bold">Army balance &amp; colony scale</text>
+    <text x="80" y="618" class="body-sm">Estimated enemy vs. friendly strength</text>
+    <line x1="80" y1="630" x2="368" y2="630" stroke="#f3e8ff" stroke-width="1"/>
+
+    <!-- Row 5 -->
+    <text x="80" y="652" class="body-bold">Scouting &amp; watch slots</text>
+    <text x="80" y="670" class="body-sm">Re-scout stale enemy nest · 1 forward lookout</text>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- RIGHT COLUMN TOP: COMMANDER (x: 512..1568, width 1056, y: 86..396)    -->
+  <!-- ===================================================================== -->
+  <g id="commander">
+    <rect x="512" y="86" width="1056" height="310" rx="12" fill="#f4f8ff" stroke="#2563eb" stroke-width="2"/>
+    <text x="530" y="116" class="layer-title-blue">Commander</text>
+    <text x="634" y="116" class="layer-code">CommanderController</text>
+    <text x="784" y="116" class="layer-meta">· 1 per colony · every 0.5 s</text>
+
+    <!-- Pluggable scripted opponents slot badge -->
+    <rect x="1084" y="95" width="466" height="28" rx="6" fill="#ffffff" stroke="#64748b" stroke-width="1.25" stroke-dasharray="4 3"/>
+    <text x="1317" y="113" class="body-sm" text-anchor="middle"><tspan class="body-sm-bold" style="fill:#334155;">Pluggable slot:</tspan> Scripted opponents swap in here (same Ant AI)</text>
+
+    <!-- ZONE 1: Emergency Override (Rank 1, Dual Utility) -->
+    <rect x="530" y="134" width="234" height="196" rx="8" fill="#fff5f5" stroke="#dc2626" stroke-width="1.75" filter="url(#cardShadow)"/>
+    <rect x="544" y="146" width="152" height="19" rx="4" fill="#fee2e2"/>
+    <text x="620" y="159" class="badge-text" text-anchor="middle" style="fill:#991b1b;">RANK 1 · DUAL UTILITY</text>
+    <text x="544" y="185" class="card-title-red">Emergency Check</text>
+    <text x="544" y="201" class="body-sm" style="fill:#991b1b;">Always checked first</text>
+
+    <rect x="544" y="212" width="206" height="44" rx="6" fill="#ffffff" stroke="#fca5a5" stroke-width="1.2"/>
+    <text x="647" y="230" class="body-sm-bold" text-anchor="middle" style="fill:#7f1d1d;">Attackers at our nest &gt;</text>
+    <text x="647" y="246" class="body-sm-bold" text-anchor="middle" style="fill:#7f1d1d;">our fighters there?</text>
+
+    <text x="544" y="276" class="body-sm"><tspan class="body-sm-bold" style="fill:#991b1b;">If YES:</tspan> switch to <tspan class="body-sm-bold" style="fill:#991b1b;">Defend</tspan> now</text>
+    <text x="544" y="294" class="body-sm">and build a <tspan class="body-sm-bold" style="fill:#991b1b;">Soldier</tspan> (or <tspan class="body-sm-bold" style="fill:#991b1b;">Bomber</tspan></text>
+    <text x="544" y="311" class="body-sm">against a crowd on foot).</text>
+
+    <!-- NO arrow from Emergency Check -> Round Cycle -->
+    <line x1="764" y1="232" x2="794" y2="232" stroke="#2563eb" stroke-width="2" marker-end="url(#arrBlue)"/>
+    <text x="779" y="223" class="arrow-label-blue" text-anchor="middle">No</text>
+
+    <!-- ZONE 2: Stance Round Cycle (Rank 2, Dynamic Scripting) -->
+    <rect x="800" y="134" width="504" height="196" rx="8" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5" filter="url(#cardShadow)"/>
+    <text x="816" y="156" class="card-title-blue">Stance Round Cycle</text>
+    <rect x="1116" y="142" width="174" height="19" rx="4" fill="#eff6ff"/>
+    <text x="1203" y="155" class="badge-text" text-anchor="middle" style="fill:#1d4ed8;">RANK 2 · DYNAMIC SCRIPTING</text>
+
+    <!-- Step 1: Pick Stance (TL) -->
+    <rect x="814" y="170" width="222" height="66" rx="7" fill="#f8fafc" stroke="#bfdbfe" stroke-width="1.25"/>
+    <text x="826" y="191" class="body-bold" style="fill:#1e3a8a;">1. Pick stance</text>
+    <text x="826" y="209" class="body-sm">Weighted draw from allowed stances:</text>
+    <text x="826" y="225" class="body-sm-bold">learned weight × situation</text>
+
+    <!-- Step 2: Hold Round (TR) -->
+    <rect x="1068" y="170" width="222" height="66" rx="7" fill="#f8fafc" stroke="#bfdbfe" stroke-width="1.25"/>
+    <text x="1080" y="191" class="body-bold" style="fill:#1e3a8a;">2. Hold for a round</text>
+    <text x="1080" y="209" class="body-sm">~20 s · Assault: until push ends</text>
+    <text x="1080" y="225" class="body-sm">New enemy push → re-pick after 5 s</text>
+
+    <!-- Step 3: Score Round (BR) -->
+    <rect x="1068" y="254" width="222" height="64" rx="7" fill="#f8fafc" stroke="#bfdbfe" stroke-width="1.25"/>
+    <text x="1080" y="275" class="body-bold" style="fill:#1e3a8a;">3. Score in food</text>
+    <text x="1080" y="293" class="body-sm">Kills, losses, nest damage &amp; extra</text>
+    <text x="1080" y="309" class="body-sm">food → round fitness (0 to 1)</text>
+
+    <!-- Step 4: Learn Weights (BL) -->
+    <rect x="814" y="254" width="222" height="64" rx="7" fill="#f8fafc" stroke="#bfdbfe" stroke-width="1.25"/>
+    <text x="826" y="275" class="body-bold" style="fill:#1e3a8a;">4. Update weights</text>
+    <text x="826" y="293" class="body-sm">Boost winners, lower losers; weights</text>
+    <text x="826" y="309" class="body-sm">can carry into the next match</text>
+
+    <!-- 4 Cycle Arrows -->
+    <line x1="1036" y1="203" x2="1063" y2="203" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arrBlueSm)"/>
+    <line x1="1179" y1="236" x2="1179" y2="249" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arrBlueSm)"/>
+    <line x1="1068" y1="286" x2="1041" y2="286" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arrBlueSm)"/>
+    <line x1="925" y1="254" x2="925" y2="241" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arrBlueSm)"/>
+
+    <!-- Arrow from Round Cycle -> Build Decision -->
+    <line x1="1304" y1="232" x2="1330" y2="232" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arrBlueSm)"/>
+    <text x="1317" y="223" class="arrow-label-blue" text-anchor="middle" style="font-size:10.5px;">+0.3</text>
+
+    <!-- ZONE 3: Build Decision (Rank 2, Utility) -->
+    <rect x="1336" y="134" width="214" height="196" rx="8" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5" filter="url(#cardShadow)"/>
+    <text x="1350" y="156" class="card-title-blue">Build Decision</text>
+    <rect x="1480" y="142" width="56" height="19" rx="4" fill="#eff6ff"/>
+    <text x="1508" y="155" class="badge-text" text-anchor="middle" style="fill:#1d4ed8;">UTILITY</text>
+    <line x1="1350" y1="166" x2="1536" y2="166" stroke="#eff6ff" stroke-width="1"/>
+
+    <text x="1350" y="187" class="body-sm">Score each ant type by need,</text>
+    <text x="1350" y="204" class="body-sm">plus <tspan class="body-sm-bold" style="fill:#1d4ed8;">+0.3</tspan> for the stance's type.</text>
+    <text x="1350" y="228" class="body-sm">1 ant queued at a time;</text>
+    <text x="1350" y="245" class="body-sm">targets scale with colony size.</text>
+
+    <!-- Uniform 2x3 ant type chips -->
+    <g transform="translate(1350, 263)">
+      <rect x="0" y="0" width="58" height="24" rx="4" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1"/>
+      <text x="29" y="16" class="body-sm-bold" text-anchor="middle" style="font-size:10.75px;">Worker</text>
+
+      <rect x="62" y="0" width="64" height="24" rx="4" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1"/>
+      <text x="94" y="16" class="body-sm-bold" text-anchor="middle" style="font-size:10.75px;">Generalist</text>
+
+      <rect x="130" y="0" width="56" height="24" rx="4" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1"/>
+      <text x="158" y="16" class="body-sm-bold" text-anchor="middle" style="font-size:10.75px;">Soldier</text>
+
+      <rect x="0" y="30" width="58" height="24" rx="4" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1"/>
+      <text x="29" y="46" class="body-sm-bold" text-anchor="middle" style="font-size:10.75px;">Flyer</text>
+
+      <rect x="62" y="30" width="64" height="24" rx="4" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1"/>
+      <text x="94" y="46" class="body-sm-bold" text-anchor="middle" style="font-size:10.75px;">Breaker</text>
+
+      <rect x="130" y="30" width="56" height="24" rx="4" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1"/>
+      <text x="158" y="46" class="body-sm-bold" text-anchor="middle" style="font-size:10.75px;">Bomber</text>
+    </g>
+
+    <!-- EMERGENCY BYPASS LANE (y = 364): red dashed path to Defend (829) and Nest Queue (1434) -->
+    <path d="M 647 330 L 647 358 Q 647 364 653 364 L 1428 364 Q 1434 364 1434 370 L 1434 419" fill="none" stroke="#dc2626" stroke-width="2" stroke-dasharray="6 3" marker-end="url(#arrRed)"/>
+    <path d="M 829 364 L 829 419" fill="none" stroke="#dc2626" stroke-width="2" stroke-dasharray="6 3" marker-end="url(#arrRed)"/>
+    <text x="659" y="352" class="arrow-label-red">YES</text>
+
+    <!-- Emergency bypass pill placed cleanly to the right of Active stance (x=1052) -->
+    <rect x="1078" y="352" width="336" height="24" rx="12" fill="#fff5f5" stroke="#fca5a5" stroke-width="1"/>
+    <text x="1246" y="368" class="arrow-label-red" text-anchor="middle">Emergency bypass: Defend + Soldier (or Bomber)</text>
+
+    <!-- Normal Stance Output Arrow (clean halo bridge over red dashed line) -->
+    <line x1="1052" y1="330" x2="1052" y2="392" stroke="#f4f8ff" stroke-width="7"/>
+    <line x1="1052" y1="330" x2="1052" y2="419" stroke="#2563eb" stroke-width="2.2" marker-end="url(#arrBlue)"/>
+    <text x="1064" y="412" class="arrow-label-blue">Active stance</text>
+
+    <!-- Normal Build Output Arrow -->
+    <line x1="1496" y1="330" x2="1496" y2="419" stroke="#2563eb" stroke-width="2.2" marker-end="url(#arrBlue)"/>
+    <text x="1506" y="412" class="arrow-label-blue">Next ant</text>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- MIDDLE BRIDGE: 7 STANCES + NEST BUILD QUEUE (x: 512..1568, y: 424..516)-->
+  <!-- ===================================================================== -->
+  <!-- 7 STANCES STRIP (x: 512..1392, width 880, y: 424..516, height 92) -->
+  <g id="stances-bridge">
+    <rect x="512" y="424" width="880" height="92" rx="10" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+    <text x="528" y="445" class="body-bold" style="fill:#0f172a;">The 7 Colony Stances</text>
+    <text x="1376" y="445" class="body-sm" text-anchor="end" style="fill:#475569;">Commander gives <tspan class="body-sm-bold" style="fill:#0f172a;">no orders to single ants</tspan> — stance only nudges each ant's utility</text>
+
+    <!-- 7 equal airy tiles: width 116px, gap 7px -> start 525, end 1379 -->
+    <rect x="525" y="456" width="116" height="48" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+    <text x="583" y="476" class="stance-name" text-anchor="middle">Explore</text>
+    <text x="583" y="495" class="stance-boost" text-anchor="middle">Explore ×2</text>
+
+    <rect x="648" y="456" width="116" height="48" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+    <text x="706" y="476" class="stance-name" text-anchor="middle">Expand</text>
+    <text x="706" y="495" class="stance-boost" text-anchor="middle">Gather ×1.5</text>
+
+    <rect x="771" y="456" width="116" height="48" rx="6" fill="#fff5f5" stroke="#fca5a5" stroke-width="1.4"/>
+    <text x="829" y="476" class="stance-name" text-anchor="middle" style="fill:#991b1b;">Defend</text>
+    <text x="829" y="495" class="stance-boost-red" text-anchor="middle">Guard ×2</text>
+
+    <rect x="894" y="456" width="116" height="48" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+    <text x="952" y="476" class="stance-name" text-anchor="middle">Amass</text>
+    <text x="952" y="495" class="stance-boost" text-anchor="middle">Join group ×2</text>
+
+    <rect x="1017" y="456" width="116" height="48" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+    <text x="1075" y="476" class="stance-name" text-anchor="middle">Raid</text>
+    <text x="1075" y="495" class="stance-boost" text-anchor="middle">Raid ×2</text>
+
+    <rect x="1140" y="456" width="116" height="48" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+    <text x="1198" y="476" class="stance-name" text-anchor="middle">Assault</text>
+    <text x="1198" y="495" class="stance-boost" text-anchor="middle">Attack nest ×2</text>
+
+    <rect x="1263" y="456" width="116" height="48" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+    <text x="1321" y="476" class="stance-name" text-anchor="middle">Intercept</text>
+    <text x="1321" y="495" class="stance-boost" text-anchor="middle">Stop push ×2.5</text>
+  </g>
+
+  <!-- NEST BUILD QUEUE CARD (x: 1408..1568, width 160, y: 424..516) -->
+  <g id="nest-queue">
+    <rect x="1408" y="424" width="160" height="92" rx="10" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+    <text x="1488" y="450" class="card-title-slate" text-anchor="middle">Nest Build Queue</text>
+    <line x1="1422" y1="460" x2="1554" y2="460" stroke="#e2e8f0" stroke-width="1"/>
+    <text x="1488" y="481" class="body-sm" text-anchor="middle">Spawns 1 ant at a time</text>
+    <text x="1488" y="500" class="body-sm" text-anchor="middle">up to population cap</text>
+  </g>
+
+  <!-- Arrows from Bridge -> Ant AI -->
+  <line x1="952" y1="516" x2="952" y2="541" stroke="#2563eb" stroke-width="2.2" marker-end="url(#arrBlue)"/>
+  <text x="964" y="534" class="arrow-label-blue">Stance multipliers → every ant</text>
+
+  <line x1="1488" y1="516" x2="1488" y2="541" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrSlate)"/>
+  <text x="1478" y="534" class="arrow-label" text-anchor="end">New ants</text>
+
+  <!-- ===================================================================== -->
+  <!-- RIGHT COLUMN BOTTOM: ANT AI (x: 512..1568, width 1056, y: 546..704)   -->
+  <!-- ===================================================================== -->
+  <g id="ant-ai">
+    <rect x="512" y="546" width="1056" height="158" rx="12" fill="#f4f8ff" stroke="#2563eb" stroke-width="2"/>
+    <text x="530" y="575" class="layer-title-blue">Ant AI</text>
+    <text x="588" y="575" class="layer-code">AntBrain</text>
+    <text x="662" y="575" class="layer-meta">· every ant decides for itself · rethinks every 0.5 s</text>
+
+    <rect x="1394" y="556" width="156" height="23" rx="5" fill="#dbeafe"/>
+    <text x="1472" y="571" class="badge-text" text-anchor="middle" style="fill:#1e3a8a;">UTILITY AI + HYSTERESIS</text>
+
+    <!-- 4 Airy Step Cards (y: 590..688, height 98px, width 236px, gap 25px) -->
+    <rect x="530" y="590" width="236" height="98" rx="8" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5" filter="url(#cardShadow)"/>
+    <text x="546" y="614" class="card-title-blue">1. Score allowed jobs</text>
+    <text x="546" y="636" class="body">Score only jobs its ant type</text>
+    <text x="546" y="654" class="body">can do, from local odds, HP,</text>
+    <text x="546" y="672" class="body">sight &amp; blackboard facts.</text>
+
+    <rect x="791" y="590" width="236" height="98" rx="8" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5" filter="url(#cardShadow)"/>
+    <text x="807" y="614" class="card-title-blue">2. × Stance multiplier</text>
+    <text x="807" y="636" class="body">Scale each job score by the</text>
+    <text x="807" y="654" class="body">colony's active stance.</text>
+    <text x="807" y="674" class="body-sm-bold" style="fill:#1d4ed8;">Autonomous ants skip this</text>
+
+    <rect x="1052" y="590" width="236" height="98" rx="8" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5" filter="url(#cardShadow)"/>
+    <text x="1068" y="614" class="card-title-blue">3. Hold steady</text>
+    <text x="1068" y="636" class="body">Switch only if a new job is at</text>
+    <text x="1068" y="654" class="body">least <tspan class="body-bold">0.05</tspan> better; finish</text>
+    <text x="1068" y="672" class="body">deliveries &amp; started pushes.</text>
+
+    <rect x="1313" y="590" width="237" height="98" rx="8" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5" filter="url(#cardShadow)"/>
+    <text x="1329" y="614" class="card-title-blue">4. Best job wins</text>
+    <text x="1329" y="636" class="body">Highest-scoring job becomes</text>
+    <text x="1329" y="654" class="body">the ant's active role.</text>
+    <text x="1329" y="674" class="body-sm" style="fill:#64748b;">Nothing worthwhile → wait home</text>
+
+    <!-- Arrows between the 4 Ant AI steps -->
+    <line x1="766" y1="639" x2="786" y2="639" stroke="#2563eb" stroke-width="2" marker-end="url(#arrBlueSm)"/>
+    <line x1="1027" y1="639" x2="1047" y2="639" stroke="#2563eb" stroke-width="2" marker-end="url(#arrBlueSm)"/>
+    <line x1="1288" y1="639" x2="1308" y2="639" stroke="#2563eb" stroke-width="2" marker-end="url(#arrBlueSm)"/>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- INTER-COLUMN CONNECTORS: SHARED KNOWLEDGE -> COMMANDER & ANT AI       -->
+  <!-- Generous 108px gutter (x: 404..512, cx = 458)                         -->
+  <!-- ===================================================================== -->
+  <line x1="404" y1="232" x2="506" y2="232" stroke="#7c3aed" stroke-width="2.2" marker-end="url(#arrPurple)"/>
+  <text x="456" y="210" class="arrow-label-purple" text-anchor="middle">WorldSnapshot</text>
+  <text x="456" y="224" class="body-sm" text-anchor="middle" style="fill:#6d28d9;">fog + facts</text>
+  <text x="456" y="249" class="body-sm" text-anchor="middle" style="fill:#6d28d9;">+ food &amp; queue</text>
+
+  <line x1="404" y1="639" x2="506" y2="639" stroke="#7c3aed" stroke-width="2.2" marker-end="url(#arrPurple)"/>
+  <text x="456" y="617" class="arrow-label-purple" text-anchor="middle">Blackboard</text>
+  <text x="456" y="631" class="body-sm" text-anchor="middle" style="fill:#6d28d9;">+ local sight</text>
+
+  <!-- ===================================================================== -->
+  <!-- INTER-LAYER CONNECTORS: ANT AI -> EXECUTION, EXECUTION -> FOG OF WAR  -->
+  <!-- ===================================================================== -->
+  <line x1="1040" y1="704" x2="1040" y2="742" stroke="#334155" stroke-width="2.4" marker-end="url(#arrSlate)"/>
+  <text x="1052" y="729" class="arrow-label">Winning job → active role</text>
+
+  <!-- Feedback Loop: Execution -> Fog of War (clean outer-left rail) -->
+  <path d="M 92 748 L 92 732 Q 92 726 86 726 L 24 726 Q 18 726 18 720 L 18 220 Q 18 214 24 214 L 38 214" fill="none" stroke="#7c3aed" stroke-width="2" marker-end="url(#arrPurple)"/>
+  <text x="104" y="730" class="arrow-label-purple">Ant &amp; nest vision updates fog of war every tick</text>
+
+  <!-- ===================================================================== -->
+  <!-- BOTTOM BAND: EXECUTION & PATHFINDING (x: 44..1568, y: 748..960)       -->
+  <!-- ===================================================================== -->
+  <g id="execution">
+    <rect x="44" y="748" width="1524" height="212" rx="12" fill="#f3fcf6" stroke="#16a34a" stroke-width="2"/>
+    <text x="64" y="777" class="layer-title-green">Role Behaviors &amp; Pathfinding</text>
+    <text x="314" y="777" class="layer-meta">· runs every tick (10 / s) for every ant</text>
+    <text x="1548" y="777" class="layer-meta" text-anchor="end" style="fill:#166534;">All attacks resolve simultaneously at tick end</text>
+
+    <!-- 10 Role Behavior Cards: 2 rows × 5 cols (width 288px, height 44px, gap 12px) -->
+    <!-- Row 1 (y = 790..834) -->
+    <rect x="64" y="790" width="286" height="44" rx="7" fill="#ffffff" stroke="#86efac" stroke-width="1.4" filter="url(#cardShadow)"/>
+    <text x="78" y="809" class="card-title-green">Gather</text>
+    <text x="78" y="826" class="body-sm">Fetch nearest food and carry home</text>
+
+    <rect x="364" y="790" width="286" height="44" rx="7" fill="#ffffff" stroke="#86efac" stroke-width="1.4" filter="url(#cardShadow)"/>
+    <text x="378" y="809" class="card-title-green">Explore</text>
+    <text x="378" y="826" class="body-sm">Uncover fog; re-scout enemy nest</text>
+
+    <rect x="664" y="790" width="286" height="44" rx="7" fill="#ffffff" stroke="#86efac" stroke-width="1.4" filter="url(#cardShadow)"/>
+    <text x="678" y="809" class="card-title-green">Guard</text>
+    <text x="678" y="826" class="body-sm">Defend home area against intruders</text>
+
+    <rect x="964" y="790" width="286" height="44" rx="7" fill="#ffffff" stroke="#86efac" stroke-width="1.4" filter="url(#cardShadow)"/>
+    <text x="978" y="809" class="card-title-green">Fight</text>
+    <text x="978" y="826" class="body-sm">Engage enemies in sight (Breakers first)</text>
+
+    <rect x="1264" y="790" width="284" height="44" rx="7" fill="#ffffff" stroke="#86efac" stroke-width="1.4" filter="url(#cardShadow)"/>
+    <text x="1278" y="809" class="card-title-green">Flee</text>
+    <text x="1278" y="826" class="body-sm">Retreat home when outmatched</text>
+
+    <!-- Row 2 (y = 842..886) -->
+    <rect x="64" y="842" width="286" height="44" rx="7" fill="#ffffff" stroke="#86efac" stroke-width="1.4" filter="url(#cardShadow)"/>
+    <text x="78" y="861" class="card-title-green">Join group</text>
+    <text x="78" y="878" class="body-sm">Stage at the forward rally point</text>
+
+    <rect x="364" y="842" width="286" height="44" rx="7" fill="#ffffff" stroke="#86efac" stroke-width="1.4" filter="url(#cardShadow)"/>
+    <text x="378" y="861" class="card-title-green">Attack nest</text>
+    <text x="378" y="878" class="body-sm">Breakers push; others escort them</text>
+
+    <rect x="664" y="842" width="286" height="44" rx="7" fill="#ffffff" stroke="#86efac" stroke-width="1.4" filter="url(#cardShadow)"/>
+    <text x="678" y="861" class="card-title-green">Stop push</text>
+    <text x="678" y="878" class="body-sm">Group up ahead of a push and strike</text>
+
+    <rect x="964" y="842" width="286" height="44" rx="7" fill="#ffffff" stroke="#86efac" stroke-width="1.4" filter="url(#cardShadow)"/>
+    <text x="978" y="861" class="card-title-green">Raid</text>
+    <text x="978" y="878" class="body-sm">Hunt enemy gatherers</text>
+
+    <rect x="1264" y="842" width="284" height="44" rx="7" fill="#ffffff" stroke="#86efac" stroke-width="1.4" filter="url(#cardShadow)"/>
+    <text x="1278" y="861" class="card-title-green">Keep watch</text>
+    <text x="1278" y="878" class="body-sm">Single lookout between the nests</text>
+
+    <!-- Down connectors from Role Behaviors -> Pathfinder -->
+    <line x1="207" y1="886" x2="207" y2="903" stroke="#16a34a" stroke-width="1.6" marker-end="url(#arrGreen)"/>
+    <line x1="807" y1="886" x2="807" y2="903" stroke="#16a34a" stroke-width="1.6" marker-end="url(#arrGreen)"/>
+    <text x="819" y="899" class="arrow-label-green">route requests</text>
+    <line x1="1406" y1="886" x2="1406" y2="903" stroke="#16a34a" stroke-width="1.6" marker-end="url(#arrGreen)"/>
+
+    <!-- Pathfinder Foundation Bar (y = 908..948) -->
+    <rect x="64" y="908" width="1484" height="40" rx="8" fill="#ffffff" stroke="#4ade80" stroke-width="1.6" filter="url(#cardShadow)"/>
+    <rect x="74" y="915" width="98" height="26" rx="5" fill="#dcfce7"/>
+    <text x="123" y="933" class="card-title-green" text-anchor="middle">Pathfinder</text>
+
+    <text x="196" y="933" class="body"><tspan class="body-bold" style="fill:#14532d;">A* on terrain grid</tspan> — rock blocks, climbing costs more</text>
+
+    <line x1="620" y1="917" x2="620" y2="939" stroke="#dcfce7" stroke-width="1.5"/>
+    <text x="642" y="933" class="body"><tspan class="body-bold" style="fill:#14532d;">Cached cost maps</tspan> — shared maps for busy goals like nests</text>
+
+    <line x1="1096" y1="917" x2="1096" y2="939" stroke="#dcfce7" stroke-width="1.5"/>
+    <text x="1118" y="933" class="body"><tspan class="body-bold" style="fill:#14532d;">Flyers fly straight</tspan> — ignore obstacles &amp; terrain height</text>
+  </g>
 </svg>
 </body>
 </html>
