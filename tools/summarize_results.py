@@ -39,7 +39,8 @@ def stats(rows):
         "rate": wins / n if n else 0.0,
         "low": low,
         "high": high,
-        "margin": sum(int(r["strategist_score"]) - int(r["opponent_score"]) for r in rows) / n if n else 0.0,
+        # Nest HP left: ours minus theirs, the first tiebreak and the clearest measure of how a match went.
+        "margin": sum(float(r["strategist_nest_hp"]) - float(r["opponent_nest_hp"]) for r in rows) / n if n else 0.0,
         "seconds": sum(float(r["seconds"]) for r in rows) / n if n else 0.0,
         "time_limit": sum(r["end_reason"] == "time" for r in rows),
         "switches": sum(int(r["strategist_role_switches"]) for r in rows) / n if n else 0.0,
@@ -74,7 +75,7 @@ def main():
                       f"{pct(s['rate'])} ({pct(s['low'])}-{pct(s['high'])})", f"{s['margin']:+.1f}",
                       f"{s['seconds']:.0f} s", s["time_limit"], f"{s['switches']:.1f}"])
     sections.append("## Main run (seeds 1001-1070, both sides)\n\n" + table(
-        ["Opponent", "Matches", "W-D-L", "Win rate (95% CI)", "Avg margin", "Avg length", "Hit time limit",
+        ["Opponent", "Matches", "W-D-L", "Win rate (95% CI)", "Avg nest HP margin", "Avg length", "Hit time limit",
          "Role switches"], lines))
 
     # Side check: the Commander should do about as well from either side.
@@ -112,7 +113,7 @@ def main():
                           f"{pct(s['rate'])} ({pct(s['low'])}-{pct(s['high'])})", f"{s['margin']:+.1f}",
                           f"{s['switches']:.1f}"])
     sections.append("## Ablations (seeds 1001-1015, both sides)\n\n" + table(
-        ["Opponent", "Commander", "Matches", "W-D-L", "Win rate (95% CI)", "Avg margin", "Role switches"],
+        ["Opponent", "Commander", "Matches", "W-D-L", "Win rate (95% CI)", "Avg nest HP margin", "Role switches"],
         lines))
 
     # Sanity: identical AIs should split about evenly.

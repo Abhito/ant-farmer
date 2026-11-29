@@ -34,7 +34,7 @@ If Godot asks you to choose an editor version, pick **4.7 .NET**. Opening the pr
 ## Run a match
 
 1. Click **Run Project** (or press **F5**). The main scene is `scenes/Main.tscn`.
-2. Two AI colonies, red and blue, play against each other. Each colony gathers food, spends it on ants, and wins by destroying the enemy nest; after 10 minutes, the side with more nest HP left wins. In the main scene red is the learning Commander and blue the scripted Economy opponent (change them on the **GameRunner** node). The rules, ant types and AI are described in [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md), [docs/ANTS.md](docs/ANTS.md) and [docs/AI.md](docs/AI.md). The main scene picks a new seed each run (**Randomize Seed**); turn that off to fix the seed, since the same seed replays the same match.
+2. Two AI colonies, red and blue, play against each other. Each colony gathers food, spends it on ants, and wins by destroying the enemy nest; after 10 minutes, the side with more nest HP left wins. In the main scene red is the learning Commander and blue the scripted Economy opponent (change them on the **GameRunner** node). The rules, ant types and AI are described in [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md), [docs/ANTS.md](docs/ANTS.md) and [docs/AI.md](docs/AI.md). The main scene picks a new seed each run (**Randomize Seed**); turn that off to fix the seed, since the same seed replays the same match (unless **Keep learning** is on, since the Commander then starts with the weights it learned before).
 
 Controls (everything is on screen; keys are optional shortcuts):
 
@@ -44,7 +44,7 @@ Controls (everything is on screen; keys are optional shortcuts):
 | **Drag** (any button) | Move around the map |
 | **Click a nest** | Open that colony: nest, food, what it's building, a list of all its ants grouped by type, and what its commander is doing and why |
 | **Click an ant** (on the map or in the list) | Show what it's doing, its stats, and how it scored each option. **Follow** keeps the camera on it; **‹** goes back to its colony |
-| **Toolbar** (bottom) | Pause, restart, speed (0.5× to 8×), fog of war view (off, red's, blue's), map choice and **New map**, **Fit view**, and the **Legend** |
+| **Toolbar** (bottom) | Pause, restart, speed (0.5× to 8×), fog of war view (off, red's, blue's), map choice and **New map**, **Fit view**, the **Legend**, and **Keep learning** (off by default: when on, each side's Commander keeps the stance weights it learned when you restart or start a new map, instead of starting over) |
 
 | Key | Same as |
 |---|---|
@@ -76,6 +76,7 @@ Godot_v4.7.2-stable_mono_win64_console.exe --headless --path . --fixed-fps 60 --
 | `red_stance=assault` | Make that side Manual, holding this stance (`blue_stance` for blue) |
 | `ants=generalist:4,flyer:1` | Starting ants per side, by type |
 | `sim_speed=4` | Game seconds per real second |
+| `keep_learning` | Start with **Keep learning** on |
 | `fog=red`, `legend`, `select=3`, `zoom=3` | Start with that fog view, the legend shown, something selected (an ant id, a colony such as `red`, or its first ant of a type such as `red:flyer`), or zoomed in |
 | `shot=out.png shot_at=35` | Save a screenshot at 35 s of game time, then quit (needs a window, so leave out `--headless`) |
 
@@ -103,7 +104,7 @@ Screenshots of generated maps in play, and two failed maps, are in `results/maps
 Select the **GameRunner** node in `scenes/Main.tscn` and edit its properties in the Inspector:
 
 - **Match**: seed (or **Randomize Seed**), time limit, starting food, starting ant counts by type, ant speed, and **Sim Speed** (game seconds per real second, e.g. 2 = double speed).
-- **AI**: which controller runs each side (**Commander**, **Baseline**, **Rush**, **Economy**, **Turtle**, **Raider**, or **Manual**), the manual stances, and **Log Role Changes**, which prints role switches, stance changes, and builds to the Output panel.
+- **AI**: which controller runs each side (**Commander**, **Baseline**, **Rush**, **Economy**, **Turtle**, **Raider**, or **Manual**), the manual stances, **Log Role Changes**, which prints role switches, stance changes, and builds to the Output panel, and **Keep Learning** (same as the toolbar toggle).
 
 ## Run headless (no window)
 
@@ -127,10 +128,27 @@ python tools/run_evaluation.py --godot PATH/TO/Godot_v4.7.2-stable_mono_win64_co
 
 It builds the project, plays the matches in parallel headless processes (about 3 minutes with 14 processes), and writes:
 
-- `results/results.csv`: one row per match
-- `results/summary.md`: the tables (win rates with 95% confidence intervals, pile-size breakdown, ablations, side check)
+- `results/results.csv`: one row per match (map, winner, each side's nest HP left, food delivered and kills, length, end reason, ...)
+- `results/summary.md`: the tables (win rates with 95% confidence intervals, average nest HP margin, pile-size breakdown, ablations, side check)
 
-What the results show: [docs/EVALUATION.md](docs/EVALUATION.md) (from an earlier version of the AI; rerun the evaluation for current numbers). To redo the tables from an existing CSV: `python tools/summarize_results.py results/results.csv`. The list of matches is in `scripts/Tools/BatchRunner.cs`.
+Every match plays on one of three generated test maps, **Open 7**, **Caves 7** and **Contested 7**, chosen by the match seed. What the results show: [docs/EVALUATION.md](docs/EVALUATION.md) (a quick check of the current version, and the full results of an earlier one). To redo the tables from an existing CSV: `python tools/summarize_results.py results/results.csv`. The CSV in the repository is from the earlier version, so run the evaluation first. The list of matches is in `scripts/Tools/BatchRunner.cs`.
+
+## Run a learning series
+
+The Commander's stance weights can carry over from one match to the next, so it keeps learning against the same opponent. `scenes/LearningSeries.tscn` plays a series against one opponent and writes each match's result and the weights after it to a CSV:
+
+```
+Godot_v4.7.2-stable_mono_win64_console.exe --headless --path . res://scenes/LearningSeries.tscn -- opponent=Turtle matches=20
+```
+
+| Option | Meaning |
+|---|---|
+| `opponent=Turtle` | Opponent (default Turtle) |
+| `matches=20` | Number of matches (default 20) |
+| `carry=off` | Start every match with fresh weights, for comparison (default: learning carries over) |
+| `out=path.csv` | Output file (default `results/learning_series_<opponent>_<carry or fresh>.csv`) |
+
+The Commander alternates between red and blue, and the matches rotate through the three test maps. For example, over 20 matches against Turtle the Commander won 11 with learning carried over and 13 starting fresh each time: 20 matches is too few to show a difference either way, so use longer or repeated series to measure it.
 
 ## Attribution
 

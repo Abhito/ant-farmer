@@ -37,11 +37,9 @@ public static class AttackNestBehavior
             return;
         }
 
-        Ant target = ant.ChaseTarget is { IsDead: false } current && sim.CanAttack(ant, current)
-                     && ant.PreviousPosition.DistanceTo(current.PreviousPosition) <= sim.Stats(ant).Sight
-            ? current
-            : Combat.BestTarget(sim, ant, ant.PreviousPosition, sim.Stats(ant).Sight);
-        ant.ChaseTarget = target;
+        Ant target = Combat.KeepOrPick(sim, ant,
+            current => ant.PreviousPosition.DistanceTo(current.PreviousPosition) <= sim.Stats(ant).Sight,
+            () => Combat.BestTarget(sim, ant, ant.PreviousPosition, sim.Stats(ant).Sight));
         if (target != null)
         {
             Combat.ChaseAndBite(ant, target, sim);
@@ -63,7 +61,7 @@ public static class AttackNestBehavior
             return null;
 
         float bestDistance = float.MaxValue;
-        foreach (Ant other in sim.Ants)
+        foreach (Ant other in sim.LivingAnts)
         {
             if (other.Team != ant.Team || other.IsDead || other.Type != AntType.Breaker || other.Order.Role != Role.AttackNest)
                 continue;
@@ -83,12 +81,10 @@ public static class AttackNestBehavior
         float radius = sim.Settings.EscortRadius;
 
         // Fight enemies near our Breaker, or ones already in reach. Stick with a target while it stays close.
-        Ant target = ant.ChaseTarget is { IsDead: false } current && sim.CanAttack(ant, current)
-                     && current.PreviousPosition.DistanceTo(escorted) <= radius + 2f
-            ? current
-            : Combat.BestTarget(sim, ant, ant.PreviousPosition, filter: other =>
-                other.PreviousPosition.DistanceTo(escorted) <= radius || sim.InRange(ant, other));
-        ant.ChaseTarget = target;
+        Ant target = Combat.KeepOrPick(sim, ant,
+            current => current.PreviousPosition.DistanceTo(escorted) <= radius + 2f,
+            () => Combat.BestTarget(sim, ant, ant.PreviousPosition, filter: other =>
+                other.PreviousPosition.DistanceTo(escorted) <= radius || sim.InRange(ant, other)));
         if (target != null)
         {
             Combat.ChaseAndBite(ant, target, sim);
@@ -127,12 +123,6 @@ public static class AttackNestBehavior
             return;
         }
 
-        Team enemy = Simulation.Opponent(ant.Team);
-        List<Vector2I> nest = sim.Map.Nests[enemy];
-        if (ant.Destination is not Vector2I goal || !nest.Contains(goal))
-        {
-            Pathfinder pathfinder = sim.PathfinderFor(ant);
-            ant.GoTo(pathfinder.NearestCell(ant.Cell, nest), pathfinder);
-        }
+        ant.HeadForAny(sim.Map.Nests[Simulation.Opponent(ant.Team)], sim.PathfinderFor(ant));
     }
 }

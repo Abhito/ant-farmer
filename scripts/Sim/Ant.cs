@@ -109,6 +109,15 @@ public class Ant
         return true;
     }
 
+    /// <summary>
+    /// Heads for the nearest of these cells (a nest), unless it's already going to one of them.
+    /// </summary>
+    public void HeadForAny(List<Vector2I> cells, Pathfinder pathfinder)
+    {
+        if (Destination is not Vector2I goal || !cells.Contains(goal))
+            GoTo(pathfinder.NearestCell(Cell, cells), pathfinder);
+    }
+
     /// <summary>Plans a path to the goal, finishing any half-taken step first.</summary>
     public void GoTo(Vector2I goal, Pathfinder pathfinder)
     {

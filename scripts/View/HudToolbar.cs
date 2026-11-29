@@ -25,6 +25,10 @@ public partial class Hud
     public event Action<int> MapChosen;
     public event Action NewMapPressed;
     public event Action FitViewPressed;
+    public event Action<bool> KeepLearningToggled;
+
+    // Whether a Commander keeps what it learned from one match to the next (set by the runner).
+    public bool KeepLearning { get; set; }
 
     public float SimSpeed { get; set; } = 1f;
 
@@ -36,6 +40,7 @@ public partial class Hud
     private readonly Dictionary<string, Button> _fogButtons = new();
     private OptionButton _mapPicker;
     private Button _legendButton;
+    private Button _keepLearningButton;
     private Label _info;
 
     private void BuildToolbar()
@@ -104,6 +109,9 @@ public partial class Hud
         AddButton(row, "Fit view", "Zoom out to the whole map. Scroll to zoom, drag to move.").Pressed += () => FitViewPressed?.Invoke();
         _legendButton = AddButton(row, "Legend", "Show what each ant shape is (L)", toggle: true);
         _legendButton.Toggled += on => ShowLegend = on;
+        _keepLearningButton = AddButton(row, "Keep learning",
+            "When on, a Commander keeps the stance weights it learned when you restart or start a new map, instead of starting over", toggle: true);
+        _keepLearningButton.Toggled += on => KeepLearningToggled?.Invoke(on);
 
         _info = MakeLabel(13, new Color(1f, 1f, 1f, 0.7f), HorizontalAlignment.Right);
         _info.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -126,6 +134,7 @@ public partial class Hud
         if (_mapPicker.Selected != MapChoice)
             _mapPicker.Select(MapChoice);
         _legendButton.SetPressedNoSignal(ShowLegend);
+        _keepLearningButton.SetPressedNoSignal(KeepLearning);
 
         string paused = Paused ? "PAUSED  ·  " : "";
         string map = MapName.Length > 0 ? $"map {MapName}  ·  " : "";

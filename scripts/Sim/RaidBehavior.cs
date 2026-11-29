@@ -15,7 +15,7 @@ public static class RaidBehavior
         Pathfinder pathfinder = sim.PathfinderFor(ant);
 
         Ant target = Combat.NearestEnemy(sim, ant.Team, ant.PreviousPosition,
-            filter: other => (other.Type == AntType.Worker || other.CarryingFood) && sim.CanAttack(ant, other));
+            filter: other => (other.Type == AntType.Worker || other.WasCarrying) && sim.CanAttack(ant, other));
         ant.ChaseTarget = target;
         if (target != null)
         {

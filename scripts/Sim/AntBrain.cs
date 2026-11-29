@@ -24,28 +24,36 @@ public static class AntBrain
     // Below this, nothing is worth doing, so the ant waits at home.
     private const float IdleScore = 0.05f;
 
-    // Actions each type can take. Rally doubles as "join the strike group".
+    // Actions each type can take. Rally doubles as "join the strike group". Built once: every ant asks for
+    // its list twice a second.
     public static IReadOnlyList<Role> Actions(AntType type) => type switch
     {
-        AntType.Worker => new[] { Role.Explore, Role.Gather, Role.Flee },
-        AntType.Generalist or AntType.Autonomous => new[]
-        {
-            Role.Explore, Role.Gather, Role.Flee, Role.Defend, Role.Intercept, Role.Rally, Role.AttackNest,
-            Role.StopPush, Role.Watch,
-        },
-        AntType.Soldier => new[]
-        {
-            Role.Defend, Role.Intercept, Role.Rally, Role.Raid, Role.AttackNest, Role.StopPush, Role.Watch,
-        },
-        AntType.Flyer => new[]
-        {
-            Role.Explore, Role.Flee, Role.Intercept, Role.Rally, Role.Raid, Role.AttackNest, Role.StopPush,
-            Role.Watch,
-        },
-        AntType.Breaker => new[] { Role.Rally, Role.AttackNest },
-        AntType.Bomber => new[] { Role.Flee, Role.Defend, Role.Intercept, Role.Rally, Role.AttackNest, Role.StopPush },
+        AntType.Worker => WorkerActions,
+        AntType.Generalist or AntType.Autonomous => GeneralistActions,
+        AntType.Soldier => SoldierActions,
+        AntType.Flyer => FlyerActions,
+        AntType.Breaker => BreakerActions,
+        AntType.Bomber => BomberActions,
         _ => Array.Empty<Role>(),
     };
+
+    private static readonly Role[] WorkerActions = { Role.Explore, Role.Gather, Role.Flee };
+    private static readonly Role[] GeneralistActions =
+    {
+        Role.Explore, Role.Gather, Role.Flee, Role.Defend, Role.Intercept, Role.Rally, Role.AttackNest,
+        Role.StopPush, Role.Watch,
+    };
+    private static readonly Role[] SoldierActions =
+    {
+        Role.Defend, Role.Intercept, Role.Rally, Role.Raid, Role.AttackNest, Role.StopPush, Role.Watch,
+    };
+    private static readonly Role[] FlyerActions =
+    {
+        Role.Explore, Role.Flee, Role.Intercept, Role.Rally, Role.Raid, Role.AttackNest, Role.StopPush, Role.Watch,
+    };
+    private static readonly Role[] BreakerActions = { Role.Rally, Role.AttackNest };
+    private static readonly Role[] BomberActions =
+        { Role.Flee, Role.Defend, Role.Intercept, Role.Rally, Role.AttackNest, Role.StopPush };
 
     // How much each stance boosts or damps each action. 1 means no change.
     public static float StanceBias(Stance stance, Role action) => stance switch
@@ -113,7 +121,7 @@ public static class AntBrain
         // waiting at the rally point is the same action, so it needs no margin.
         bool holding = sim.Tick - ant.OrderChangedTick < sim.Settings.AntHoldSeconds * sim.Settings.TicksPerSecond;
         float margin = holding && best != Role.Flee ? UrgentMargin : SwitchMargin;
-        if (best != ant.Order.Role && bestScore < currentScore + margin)
+        if (!idle && best != ant.Order.Role && bestScore < currentScore + margin)
             return;
 
         string reason = sim.HasRoleChangedListeners ? ant.Thought : null;
@@ -190,16 +198,13 @@ public static class AntBrain
         _ => 0f,
     };
 
-    // Going to look at the enemy nest again when it hasn't been seen for a while, if fewer than MaxRescouts
-    // others are already scouting. High enough to beat almost any job, but only a couple of ants go.
+    // Going to look at the enemy nest again when it hasn't been seen for a while, while this ant holds or can
+    // take one of the MaxRescouts places. High enough to beat almost any job, but only a couple of ants go.
     // Flyers see farther and fly over everything, so they're keener.
     private static float RescoutScore(Context c)
     {
-        if (!c.Board.RescoutNeeded)
-            return 0f;
-
-        int othersScouting = c.Board.Explorers - (c.Ant.Order.Role == Role.Explore ? 1 : 0);
-        if (othersScouting >= c.MaxRescouts)
+        // Only while this ant holds one of the places, or one is free (see Blackboard.ClaimRescout).
+        if (!c.Board.CanRescout(c.Ant.Id))
             return 0f;
 
         return c.Stats.Flies ? 1.1f : 1f;
@@ -247,7 +252,6 @@ public static class AntBrain
         public readonly float Unexplored;
         public readonly float HpFraction;
         public readonly bool Fights;
-        public readonly int MaxRescouts;
 
         // Our fighting strength nearby as a share of all fighting strength nearby. 1 with no enemies near.
         public readonly float Odds;
@@ -272,7 +276,6 @@ public static class AntBrain
             Unexplored = 1f - sim.Knowledge(ant.Team).ExploredFraction;
             HpFraction = ant.Hp / ant.MaxHp;
             Fights = Stats.AntDamage > 0f;
-            MaxRescouts = sim.Settings.MaxRescouts;
             NearBoost = sim.Settings.StopPushNearBoost;
             InStrikeGroup = ant.PreviousPosition.DistanceTo(Board.RallyPoint) <= sim.Settings.StrikeGroupRadius;
             PushProximity = Board.PushBreakers > 0
@@ -289,7 +292,7 @@ public static class AntBrain
             Ant prey = null;
             bool flies = Stats.Flies;
 
-            foreach (Ant other in sim.Ants)
+            foreach (Ant other in sim.LivingAnts)
             {
                 if (other.IsDead)
                     continue;
@@ -321,10 +324,10 @@ public static class AntBrain
                         theirsGround += power;
                 }
 
-                if (distance <= Stats.Sight && sim.CanAttack(ant, other)
-                    && (!Stats.Explodes || Combat.WorthBlasting(sim, ant, other)))
+                float blast = distance <= Stats.Sight && Stats.Explodes ? Combat.BlastValue(sim, ant, other) : 0f;
+                if (distance <= Stats.Sight && sim.CanAttack(ant, other) && (!Stats.Explodes || blast >= Stats.Cost))
                 {
-                    float priority = Combat.TargetPriority(sim, ant, other, distance);
+                    float priority = Combat.TargetPriority(sim, ant, other, distance, blast);
                     if (priority < preyPriority - Simulation.TieTolerance)
                     {
                         prey = other;

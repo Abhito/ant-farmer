@@ -31,12 +31,10 @@ public static class StopPushBehavior
         // Ready: fight what's in sight, sticking with a target that's still near the push. Waiting: only
         // what's already in reach.
         float reach = ready ? sim.Stats(ant).Sight : sim.Stats(ant).Range + 0.5f;
-        Ant target = ant.ChaseTarget is { IsDead: false } current && sim.CanAttack(ant, current)
-                     && current.PreviousPosition.DistanceTo(ant.PreviousPosition) <= reach
-                     && current.PreviousPosition.DistanceTo(board.PushCenter) <= settings.EscortRadius + reach
-            ? current
-            : Combat.BestTarget(sim, ant, ant.PreviousPosition, reach);
-        ant.ChaseTarget = target;
+        Ant target = Combat.KeepOrPick(sim, ant,
+            current => current.PreviousPosition.DistanceTo(ant.PreviousPosition) <= reach
+                       && current.PreviousPosition.DistanceTo(board.PushCenter) <= settings.EscortRadius + reach,
+            () => Combat.BestTarget(sim, ant, ant.PreviousPosition, reach));
         if (target != null)
         {
             Combat.ChaseAndBite(ant, target, sim);
@@ -57,10 +55,14 @@ public static class StopPushBehavior
         Vector2 gathering = ant.PreviousPosition.DistanceTo(spot) <= settings.StopPushGroupRadius
             ? (Vector2)spot
             : ant.PreviousPosition;
-        float group = sim.Ants
-            .Where(a => a.Team == ant.Team && !a.IsDead && a.Order.Role == Role.StopPush
-                        && a.PreviousPosition.DistanceTo(gathering) <= settings.StopPushGroupRadius)
-            .Sum(a => sim.Stats(a).Cost);
+        // A plain loop: every ant on this job runs this every tick.
+        float group = 0f;
+        foreach (Ant other in sim.LivingAnts)
+        {
+            if (other.Team == ant.Team && !other.IsDead && other.Order.Role == Role.StopPush
+                && other.PreviousPosition.DistanceTo(gathering) <= settings.StopPushGroupRadius)
+                group += sim.Stats(other).Cost;
+        }
         return group >= settings.StopPushReadyShare * board.PushValue || group >= board.StopPushValue - 0.01f;
     }
 }

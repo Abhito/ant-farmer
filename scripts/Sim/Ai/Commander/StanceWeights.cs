@@ -8,7 +8,8 @@ namespace AntFarmer.Sim.Ai.Commander;
 /// Learned weights for the stances, using dynamic scripting (Spronck et al., "Adaptive game AI with
 /// dynamic scripting", Machine Learning 63, 2006). A stance is drawn with chance proportional to its
 /// weight. After each round the stance that was used gains or loses weight by how well the round
-/// went, and the other stances share the opposite change so the total stays the same.
+/// went, and the other stances share the opposite change so the total stays about the same (a share that
+/// would push a weight past its limits is clipped, not passed on).
 /// </summary>
 public class StanceWeights
 {

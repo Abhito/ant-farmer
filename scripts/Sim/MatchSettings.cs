@@ -40,10 +40,6 @@ public class MatchSettings
     // At most this many ants re-scout the enemy nest at once.
     public int MaxRescouts = 2;
 
-    // Where one of our gatherers was killed away from home within this long, other gatherers avoid piles
-    // nearby (Blackboard.RaidedSpot).
-    public float RaidMemorySeconds = 30f;
-
     // The strike group gathers between the nests, this far outside the enemy's guard area (a Soldier's
     // sight plus one), and no farther from home than RallyShare of the way to the enemy nest. The lookout
     // stands farther out, at up to WatchShare of the way, so it sees pushes early.
@@ -111,16 +107,17 @@ public class MatchSettings
     // The same body as a Generalist; only its AI differs (it ignores the stance).
     public AntStats Autonomous = new(Cost: 3, BuildSeconds: 2f, Hp: 4f, AntDamage: 0.75f, NestDamage: 0.5f,
         Speed: 1f, Range: 1.2f, Sight: 7f, CanGather: true, CarrySpeed: 0.7f);
-    public AntStats Flyer = new(Cost: 7, BuildSeconds: 3f, Hp: 3f, AntDamage: 0.75f, NestDamage: 0.5f,
+    public AntStats Flyer = new(Cost: 7, BuildSeconds: 3f, Hp: 3f, AntDamage: 1f, NestDamage: 0.5f,
         Speed: 1.2f, Range: 3f, Sight: 10f, Flies: true);
-    public AntStats Breaker = new(Cost: 10, BuildSeconds: 5f, Hp: 12f, AntDamage: 0f, NestDamage: 3f,
+    public AntStats Breaker = new(Cost: 10, BuildSeconds: 5f, Hp: 12f, AntDamage: 0f, NestDamage: 2f,
         Speed: 0.6f, Range: 1.2f, Sight: 8f);
     public AntStats Bomber = new(Cost: 3, BuildSeconds: 1.5f, Hp: 2f, AntDamage: 2f, NestDamage: 1f,
         Speed: 1.4f, Range: 1.2f, Sight: 6f, Explodes: true);
 
     // A Bomber's blast hits every enemy ground ant within this many cells of its target. When choosing a
-    // target, a Bomber counts it as BlastPriority cells closer per food of enemies the blast would catch, and
-    // it only attacks where that's at least its own cost.
+    // target, a Bomber counts it as BlastPriority cells closer per food the blast would destroy (each enemy
+    // caught counts its cost times the share of its HP the blast takes, see Combat.BlastValue), and it only
+    // attacks where that's at least its own cost.
     public float BlastRadius = 2.5f;
     public float BlastPriority = 0.5f;
 

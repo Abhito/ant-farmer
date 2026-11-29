@@ -22,7 +22,7 @@ Utility AI gives every option a score and picks the highest one (Millington §5.
 - **Square root:** rises fast, then levels off, so the first bit matters most. Example: missing the first workers matters more than missing the last one.
 - **Logistic (S-curve):** flat near the ends, steep in the middle. Used to turn a round's gain into a fitness between 0 and 1.
 
-**Dual utility** (Graham p. 121, after Kevin Dill) puts options in ranks. Only the highest rank that has a valid option is scored at all. Here, an emergency at our nest is the top rank: the colony defends and builds a Soldier, and nothing else is considered.
+**Dual utility** (Graham p. 121, after Kevin Dill) puts options in ranks. Only the highest rank that has a valid option is scored at all. Here, an emergency at our nest is the top rank: the colony defends and builds a defender (a Soldier, or a Bomber against a crowd on foot), and nothing else is considered.
 
 ## The blackboard
 
@@ -32,8 +32,9 @@ Worked out once per tick from what the colony knows (Millington §5.9). Army siz
 |---|---|
 | Threats at home | Enemy ants (not workers) we can see inside our guard area, by count and by value |
 | Our fighters at home | Value of our ants that can fight and happen to be inside our guard area, whatever they're doing. There's no defender type: guarding is an action each ant's own AI can choose |
+| Emergency | There are threats at home and they're worth more than our fighters at home. One shared test, used by the Commander and the scripted opponents alike |
 | Enemy at their nest | Value of enemy ants (not workers) we see or remember near their nest |
-| Recent enemy army, recent enemy at their nest | The largest of those two values in the last 60 s. The colony forgets single ants after 30 s, but remembers how big the enemy's forces were for longer |
+| Recent enemy army, recent enemy at their nest | The largest of those two values in the last 60 s. The colony forgets single ants after 30 s (sooner if it looks where one was last seen and it's gone), but remembers how big the enemy's forces were for longer |
 | Colony scale | max(1, our living ants ÷ 50). Every fixed count below (Workers wanted, Breakers wanted, "3 enemy Flyers", "3 attackers at our nest", ...) is multiplied by it, so the AI was tuned for 50-ant colonies but still makes sense with a much higher population cap. At 50 ants or fewer it's exactly 1 |
 | Danger | Recent enemy army ÷ our army (every ant but Workers). Above 1, they look stronger than us. **Danger level** turns it into 0 to 1: 0 when we're at least as strong, 1 when they're twice as strong or more |
 | Home danger | Enemy ants (not workers) seen in the last 10 s inside our guard area or up to 8 cells outside it (and not at their own base), divided by our army (0 to 1) |
@@ -41,8 +42,7 @@ Worked out once per tick from what the colony knows (Millington §5.9). Army siz
 | Forward rally / Watch point | Walkable points on the straight line between the nests, each 8 cells outside the enemy's guard area but no farther from home than a share of the way: 40% for the rally point (where Amass and Assault stage the strike group; in other stances the rally point is our nest) and 50% for the single lookout, which stands farther out to see pushes early. Our nest if the nests are too close. Placed once, when the enemy nest is found |
 | Since the enemy nest was seen | Seconds since any of our ants last had the enemy nest in sight |
 | Re-scout needed | The enemy nest is known but hasn't been seen for over 60 s, so what we know about their army is out of date |
-| Explorers | Our ants exploring right now |
-| Raided spot | Where the latest of our gatherers (Workers, Generalists, Autonomous ants) killed outside our guard area in the last 30 s fell. Gatherers steer clear of piles near it |
+| Re-scouts | Up to 2 places for ants to go and look at the enemy nest again. An explorer claims a free place and keeps it while it goes on exploring and a re-scout is still needed; claims count at once, so two ants can't take the last place. Only ants holding a place head for the enemy nest; other explorers keep exploring |
 | Known food | Piles we've found, with food or regrowing |
 | Enemy nest known | Whether we've seen it |
 | Enemy gatherers | Enemy workers and food carriers we see or remember: raid targets |
@@ -70,7 +70,7 @@ Each ant rethinks every 0.5 s, spread across ticks so they don't all think at on
 | Stop push | | ✓ | ✓ | ✓ | ✓ | | ✓ |
 | Keep watch | | ✓ | ✓ | ✓ | ✓ | | |
 
-A Bomber only sees prey whose blast would catch at least its own cost in visible enemy ground ants, and then Fight scores 0.9 (see [ANTS.md](ANTS.md#bomber)).
+A Bomber only sees prey where its blast would destroy at least its own cost (3) in visible enemy ground ants: each one counts its cost × min(1, 2 ÷ its current HP). Then Fight scores 0.9 (see [ANTS.md](ANTS.md#bomber)).
 
 ### Scores before the stance
 
@@ -78,8 +78,8 @@ A Bomber only sees prey whose blast would catch at least its own cost in visible
 
 | Action | Score | Curve |
 |---|---|---|
-| Explore | 0.5 × √(share of the map unexplored), +0.35 while the enemy nest is unknown, +0.3 while we know no food. **Plus a re-scout score** of 1.0 (1.1 for Flyers) while a re-scout is needed and fewer than 2 other ants are exploring. The re-scout part isn't scaled by the stance, so it happens in any stance | square root |
-| Gather | 0.6 × (0.4 + 0.6 × odds), if we know any food (piles within 8 cells of a recently raided spot get a detour penalty) | linear |
+| Explore | 0.5 × √(share of the map unexplored), +0.35 while the enemy nest is unknown, +0.3 while we know no food. **Plus a re-scout score** of 1.0 (1.1 for Flyers) while a re-scout is needed and this ant holds one of the 2 re-scout places or one is free. The re-scout part isn't scaled by the stance, so it happens in any stance | square root |
+| Gather | 0.6 × (0.4 + 0.6 × odds), if we know any food | linear |
 | Flee home | (1 − odds) × (0.6 + 0.6 × share of HP lost). Halved for ground fighters, except Autonomous ants | linear |
 | Guard | 0.3 for ants that can't gather (Soldiers, Bombers), 0.15 for ants that can gather + 0.6 × (enemy attackers at our nest ÷ 3, at most 1) + 0.3 × danger level. The lower start means Generalists keep gathering, even in Defend, until there's an attacker at the nest or the enemy looks stronger | linear |
 | Fight | 0.9 for Soldiers and Bombers, 0.7 for others, if an enemy it can hit is in sight (scaled by odds for Flyers). Autonomous ants: 0.1 if odds are under 0.45, unless one hit would kill the enemy | step |
@@ -139,7 +139,7 @@ Otherwise, the commander works in **rounds**. A round is the stretch of play dur
 | Intercept | 20 s, or earlier once the enemy push is no longer seen |
 | Everything else | 20 s |
 
-No round ends before 10 s, with three exceptions: the emergency override (above) ends a round at once, an Assault ends as soon as its push is over, and when an enemy push that wasn't known at the start of the round shows up, the round ends once it has lasted 5 s and the commander picks again, so Intercept gets its chance. That re-pick doesn't happen during Intercept rounds (already meeting the push) or Assault rounds (our Breakers keep walking whatever we do). Every match starts with an Explore round, which is not judged so Explore doesn't start with an inflated weight.
+No round ends before 10 s, with four exceptions: the emergency override (above) ends a round at once, an Assault ends as soon as its push is over or at once if we have no Breakers, and when an enemy push that wasn't known at the start of the round shows up, the round ends once it has lasted 5 s and the commander picks again, so Intercept gets its chance. That re-pick doesn't happen during Intercept rounds (already meeting the push) or Assault rounds (our Breakers keep walking whatever we do). Every match starts with an Explore round, which is not judged so Explore doesn't start with an inflated weight. The round still running when the match ends (often the Assault that won it) is scored too, if it lasted at least 5 s. Time spent in an emergency isn't part of any round (the stance was forced, not picked), so it isn't scored.
 
 ### Which stances are allowed
 
@@ -172,11 +172,18 @@ Each stance has a **weight**, starting at 100. The commander draws one of the al
 At the end of a round the commander adds up its **gain**, in food:
 
 > gain = enemy value killed − our value lost
-> \+ 2 × (enemy nest damage dealt − our nest damage taken)
+> \+ 2 × enemy nest damage dealt − 2 × our nest damage taken (0.5 × in Defend and Intercept rounds)
 > \+ 0.5 × (food delivered − usual income)
+> \+ (Raid rounds only) 2 more per enemy Worker killed, so each counts 3 instead of its cost of 1
+> \+ (Expand rounds only) 0.2 × food delivered
 > \+ (Explore rounds only) 4 per new pile found + 15 for finding the enemy nest + 5 for seeing the enemy nest again after a re-scout
 
 **Usual income** is what the colony would have delivered anyway: its recent delivery rate over the last 60 s × the round's length. Using a rolling window avoids letting mid/late-game rounds automatically beat the slow opening average. Discoveries only count for Explore rounds, and the forced opening Explore round (round 1) does not update weights.
+
+The three stance-specific adjustments:
+- **Defend and Intercept** are picked against an attack already underway, so the nest damage that gets through counts for less. Otherwise a round that stops most of a push still scores badly.
+- **Raid:** a Worker killed costs the enemy its income, not just the 1 food it cost.
+- **Expand:** a quiet Expand round is measured against our usual income, so it scores about even and would slowly lose weight to rounds with fighting. The small credit for what it delivered keeps it in the mix.
 
 A logistic curve turns the gain into a **fitness** between 0 and 1:
 
@@ -191,19 +198,26 @@ The **break-even** fitness is 0.5:
 - Above it: the weight goes up by 60 × (fitness − 0.5) / 0.5.
 - Below it: the weight goes down by 60 × (0.5 − fitness) / 0.5.
 
-Weights stay between 10 and 400. The other stances share the opposite change, so the total stays balanced. That's Spronck's redistribution.
+Weights stay between 10 and 400. The other stances share the opposite change, so the total stays about the same (Spronck's redistribution); it drifts a little when a share would push a weight past 10 or 400, since that share is clipped rather than passed on.
 
-An Assault is set up by Amass, so **if Amass ran within the last two rounds before an Assault, Amass shares the Assault's fitness too**. Otherwise Amass would rarely get credit for staging the strike group.
+An Assault is set up by Amass, so **if Amass ran within the last two rounds before an Assault, Amass shares the Assault's fitness too, at half strength**: Amass is rewarded with 0.5 + 0.5 × (fitness − 0.5). Otherwise Amass would rarely get credit for staging the strike group; at half strength, a failed push is mostly the Assault's fault, not the staging's. For example, an Assault with fitness 0.9 gives Amass 0.7, and one with fitness 0.2 gives it 0.35.
 
-**Example.** A Raid round kills an enemy soldier (6 food), loses nothing, and delivers 8 food when the usual income would have been 6. Gain = 6 + 0.5 × (8 − 6) = 7. Fitness = 1 / (1 + e^(−7/15)) = 0.61. Raid's weight goes up by 60 × 0.115 / 0.5 ≈ 14, and the other stances share −14.
+**Example.** A Raid round kills an enemy soldier (6 food), loses nothing, and delivers 8 food when the usual income would have been 6. Gain = 6 + 0.5 × (8 − 6) = 7. Fitness = 1 / (1 + e^(−7/15)) = 0.61. Raid's weight goes up by 60 × 0.115 / 0.5 ≈ 14, and the other stances share −14. Had it killed an enemy Worker instead of the soldier, the kill would count 3: gain = 3 + 1 = 4, fitness 0.57.
 
 **Learning off** (for the experiments): the weights stay at 100, so the only thing shaping the draw among the allowed stances is the situation factor.
+
+### Learning across matches
+
+By default each match starts with every weight at 100, so the Commander learns only within the match. The weights can also carry over, since dynamic scripting is meant to learn across games: a `CommanderController` can be given the `Weights` of an earlier match's Commander, and goes on updating the same object.
+
+- **In the game:** the **Keep learning** toolbar toggle (off by default; command-line option `keep_learning`) keeps each side's Commander weights when the match restarts or a new map starts.
+- **Learning series:** `scenes/LearningSeries.tscn` (`scripts/Tools/LearningSeries.cs`) plays a series of matches against one opponent, the Commander alternating sides and the maps rotating through the three test maps, and writes each match's result and the weights after it to a CSV, to plot the learning curve. Options after `--`: `opponent=Turtle`, `matches=20`, `carry=off` (fresh weights every match, for comparison), `out=path.csv` (default `res://results/learning_series_<opponent>_<carry|fresh>.csv`). For example, over 20 matches against Turtle the Commander won 11 with learning carried over and 13 starting fresh each time: 20 matches is too few to show a difference either way, so use longer or repeated series to measure it.
 
 ## Commander: what to build
 
 One ant in the queue at a time. If the winner costs more than we have, the commander saves up for it. Nothing is built at the population cap (50 by default). **No Breakers are built while our push is underway**: they would follow it alone. Building them resumes once the push is over.
 
-- **Emergency first (dual utility):** if enemy attackers at our nest are worth more than our fighters there, build a Soldier.
+- **Emergency first (dual utility):** if enemy attackers at our nest are worth more than our fighters there, build a Soldier. Build a Bomber instead when at least 3 of those attackers walk (enough for one blast to catch several), they make up at least half of the attack's value, and we have fewer than 2 Bombers, alive or queued (both counts grow with the colony). Bombers are cheap and quick to build, but Soldiers last and can hit flyers, so they still make most of the defence.
 - **Otherwise, score every type and build the highest.** Ties go to the cheaper ant. Counts include ants already in the queue.
 
 | Type | Score | Curve |

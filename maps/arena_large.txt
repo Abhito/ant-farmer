@@ -1,5 +1,5 @@
 ; Hand-built arena scaled up about 2x per side (each cell is a 2x2 block, the middle column stays 1 wide).
-; Mirror-symmetric (left/right). Nests stay 2x2 and each food pile is one cell.
+; Mirror-symmetric (left/right). Nests are 3x3 and each food pile is one cell.
 ; Legend:  # rock   . ground (height 0)   1-9 ground with that height
 ;          F food source   R red nest   B blue nest
 ; Lines starting with ';' are comments.

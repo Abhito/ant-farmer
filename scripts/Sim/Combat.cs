@@ -6,6 +6,20 @@ namespace AntFarmer.Sim;
 /// <summary>Helpers for ants that chase and bite other ants.</summary>
 public static class Combat
 {
+    /// <summary>
+    /// The ant's current target if it's still alive, attackable and passes keep; otherwise pick() chooses a
+    /// new one (or null). Sticking with a target stops ants switching whenever another gets slightly closer.
+    /// The result becomes the ant's ChaseTarget.
+    /// </summary>
+    public static Ant KeepOrPick(Simulation sim, Ant ant, Func<Ant, bool> keep, Func<Ant> pick)
+    {
+        Ant target = ant.ChaseTarget is { IsDead: false } current && sim.CanAttack(ant, current) && keep(current)
+            ? current
+            : pick();
+        ant.ChaseTarget = target;
+        return target;
+    }
+
     // Ants stop once the target is in reach, so ranged ants keep their distance.
     public static void ChaseAndBite(Ant ant, Ant target, Simulation sim)
     {
@@ -16,7 +30,12 @@ public static class Combat
         }
         else
         {
-            ant.GoTo(target.PreviousCell, sim.PathfinderFor(ant));
+            // A Flyer can be over rock; a ground ant then heads for the nearest cell it can stand on.
+            Pathfinder pathfinder = sim.PathfinderFor(ant);
+            Vector2I goal = pathfinder.IsWalkable(target.PreviousCell)
+                ? target.PreviousCell
+                : pathfinder.NearestWalkable(target.PreviousPosition);
+            ant.GoTo(goal, pathfinder);
         }
     }
 
@@ -31,7 +50,7 @@ public static class Combat
         Ant best = null;
         float bestPriority = float.MaxValue;
         bool explodes = sim.Stats(attacker).Explodes;
-        foreach (Ant other in sim.Ants)
+        foreach (Ant other in sim.LivingAnts)
         {
             if (other.Team == attacker.Team || other.IsDead || !sim.CanAttack(attacker, other) || (filter != null && !filter(other)))
                 continue;
@@ -41,10 +60,11 @@ public static class Combat
                 continue;
 
             // A Bomber only spends itself where the blast catches at least what it cost.
-            if (explodes && !WorthBlasting(sim, attacker, other))
+            float blast = explodes ? BlastValue(sim, attacker, other) : 0f;
+            if (explodes && blast < sim.Stats(attacker).Cost)
                 continue;
 
-            float priority = TargetPriority(sim, attacker, other, distance);
+            float priority = TargetPriority(sim, attacker, other, distance, blast);
             if (priority < bestPriority - Simulation.TieTolerance)
             {
                 best = other;
@@ -56,8 +76,9 @@ public static class Combat
     }
 
     // Distance adjusted for how much this attacker wants this target. Lower is better. A Bomber also counts
-    // a target as closer by BlastPriority cells per food of enemies its blast there would catch.
-    public static float TargetPriority(Simulation sim, Ant attacker, Ant target, float distance)
+    // a target as closer by BlastPriority cells per food its blast there would destroy, from BlastValue (pass the
+    // blast value if it's already known, to save working it out again).
+    public static float TargetPriority(Simulation sim, Ant attacker, Ant target, float distance, float? blast = null)
     {
         float priority = distance;
         if (target.Type == AntType.Breaker)
@@ -65,27 +86,26 @@ public static class Combat
         if (sim.Stats(attacker).Flies && sim.Settings.IsRanged(target.Type) && sim.Stats(target).AntDamage > 0f)
             priority += sim.Settings.ShootsBackPenalty;
         if (sim.Stats(attacker).Explodes)
-            priority -= sim.Settings.BlastPriority * BlastValue(sim, attacker, target);
+            priority -= sim.Settings.BlastPriority * (blast ?? BlastValue(sim, attacker, target));
         return priority;
     }
 
-    // What a Bomber's blast at this target would catch: the cost of the enemy ground ants it can see within
-    // the blast radius of the target.
+    // What a Bomber's blast at this target would destroy, in food: for each enemy ground ant it can see within
+    // the blast radius of the target, its cost times the share of its HP the blast would take (all of it if
+    // the blast kills it). So a lone Breaker (12 HP) is worth less than two Generalists caught together.
     public static float BlastValue(Simulation sim, Ant bomber, Ant target)
     {
         ColonyKnowledge knowledge = sim.Knowledge(bomber.Team);
+        float damage = sim.Stats(bomber).AntDamage;
         float value = 0f;
-        foreach (Ant other in sim.Ants)
+        foreach (Ant other in sim.LivingAnts)
         {
             if (other.Team != bomber.Team && !other.IsDead && !sim.Stats(other).Flies && knowledge.IsVisible(other)
                 && other.PreviousPosition.DistanceTo(target.PreviousPosition) <= sim.Settings.BlastRadius)
-                value += sim.Stats(other).Cost;
+                value += sim.Stats(other).Cost * MathF.Min(1f, damage / other.Hp);
         }
         return value;
     }
-
-    public static bool WorthBlasting(Simulation sim, Ant bomber, Ant target) =>
-        BlastValue(sim, bomber, target) >= sim.Stats(bomber).Cost;
 
     public static Ant NearestEnemy(Simulation sim, Team team, Vector2 point, float maxDistance = float.PositiveInfinity, Func<Ant, bool> filter = null)
     {
@@ -93,7 +113,7 @@ public static class Combat
         float bestDistance = maxDistance + Simulation.TieTolerance;
 
         // Id order breaks ties the same way for both sides.
-        foreach (Ant other in sim.Ants)
+        foreach (Ant other in sim.LivingAnts)
         {
             if (other.Team == team || other.IsDead || (filter != null && !filter(other)))
                 continue;

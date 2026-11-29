@@ -17,8 +17,15 @@ public class Blackboard
     public int ThreatsAtHome { get; private set; }
     public float ThreatValueAtHome { get; private set; }
 
+    // The ones that walk (a Bomber's blast can hit them).
+    public int GroundThreatsAtHome { get; private set; }
+    public float GroundThreatValueAtHome { get; private set; }
+
     // Our ants that can fight and happen to be inside our guard area, whatever they're doing.
     public float FightersValueAtHome { get; private set; }
+
+    // Enemy attackers at our nest are worth more than our fighters there: everyone defends, build Soldiers.
+    public bool Emergency => ThreatsAtHome > 0 && ThreatValueAtHome > FightersValueAtHome;
 
     // Enemy ants (not workers) we see or remember near the enemy nest. Zero until the nest is found.
     public float EnemyValueAtTheirNest { get; private set; }
@@ -117,15 +124,23 @@ public class Blackboard
     // The enemy nest is known but hasn't been seen for RescoutSeconds, so it's time to look again.
     public bool RescoutNeeded { get; private set; }
 
-    // Our ants exploring right now.
-    public int Explorers { get; private set; }
+    // The ants that have claimed the re-scout (going to look at the enemy nest again), at most MaxRescouts.
+    // A claim lasts while the ant keeps exploring and a re-scout is still needed.
+    private readonly HashSet<int> _rescouters = new();
+    private int _maxRescouts;
 
-    // Where the latest of our gatherers (Workers, Generalists, Autonomous ants) killed outside our guard area
-    // within RaidMemorySeconds fell, if any. Gatherers steer clear of piles near it.
-    public Vector2I? RaidedSpot { get; private set; }
+    // A re-scout is needed and this ant has the job or there's a free place for it.
+    public bool CanRescout(int antId) => RescoutNeeded && (_rescouters.Contains(antId) || _rescouters.Count < _maxRescouts);
 
-    private readonly HashSet<int> _deadSeen = new();
-    private readonly List<(int Tick, Vector2I Cell)> _workerLosses = new();
+    // Takes a re-scout place if one is free. Claims count at once, so two ants can't take the last place.
+    public bool ClaimRescout(int antId)
+    {
+        if (!CanRescout(antId))
+            return false;
+        _rescouters.Add(antId);
+        return true;
+    }
+
 
     private readonly Queue<(int Tick, float Army, float AtTheirNest)> _forceSightings = new();
 
@@ -157,6 +172,8 @@ public class Blackboard
 
         ThreatsAtHome = 0;
         ThreatValueAtHome = 0f;
+        GroundThreatsAtHome = 0;
+        GroundThreatValueAtHome = 0f;
         EnemyArmyValue = 0f;
         EnemyValueAtTheirNest = 0f;
         EnemyFlyers = 0;
@@ -174,6 +191,11 @@ public class Blackboard
                 {
                     ThreatsAtHome++;
                     ThreatValueAtHome += stats.Cost;
+                    if (!stats.Flies)
+                    {
+                        GroundThreatsAtHome++;
+                        GroundThreatValueAtHome += stats.Cost;
+                    }
                 }
             }
 
@@ -197,12 +219,13 @@ public class Blackboard
             ? float.PositiveInfinity
             : (sim.Tick - knowledge.EnemyNestSeenTick) / (float)sim.Settings.TicksPerSecond;
         RescoutNeeded = EnemyNestKnown && SecondsSinceEnemyNestSeen > sim.Settings.RescoutSeconds;
-
-        int raidTicks = (int)(sim.Settings.RaidMemorySeconds * sim.Settings.TicksPerSecond);
-        _workerLosses.RemoveAll(l => sim.Tick - l.Tick > raidTicks);
+        _maxRescouts = sim.Settings.MaxRescouts;
+        if (RescoutNeeded)
+            _rescouters.RemoveWhere(id => sim.AntById(id) is not { IsDead: false } a || a.Order.Role != Role.Explore);
+        else
+            _rescouters.Clear();
 
         MyArmyValue = 0f;
-        Explorers = 0;
         MyAntiAir = 0;
         FightersValueAtHome = 0f;
         StrikeGroupValue = 0f;
@@ -216,16 +239,8 @@ public class Blackboard
         StopPushValue = 0f;
         foreach (Ant ant in sim.Ants)
         {
-            if (ant.Team != Team)
+            if (ant.Team != Team || ant.IsDead)
                 continue;
-
-            if (ant.IsDead)
-            {
-                if (_deadSeen.Add(ant.Id) && sim.Stats(ant).CanGather
-                    && sim.DistanceFromNest(Team, ant.Position) > sim.DefendLeash)
-                    _workerLosses.Add((sim.Tick, ant.Cell));
-                continue;
-            }
 
             MyAnts++;
 
@@ -243,8 +258,6 @@ public class Blackboard
                 if (WatcherId < 0 || ant.Id < WatcherId)
                     WatcherId = ant.Id;
             }
-            if (ant.Order.Role == Role.Explore)
-                Explorers++;
             if (ant.Order.Role == Role.StopPush)
                 StopPushValue += stats.Cost;
             if (sim.Settings.IsRanged(ant.Type))
@@ -276,7 +289,6 @@ public class Blackboard
                         && (!EnemyNestKnown || sim.DistanceFromNest(enemyTeam, e.Position) > sim.DefendLeash))
             .Sum(e => sim.Settings.Stats(e.Type).Cost);
         HomeDanger = System.Math.Min(1f, HomeDangerValue / System.Math.Max(MyArmyValue, 10f));
-        RaidedSpot = _workerLosses.Count > 0 ? _workerLosses[^1].Cell : null;
     }
 
     // Prevents two ants deciding on the same tick from both claiming the single lookout slot.
@@ -293,7 +305,7 @@ public class Blackboard
         // Ours: Breakers that have set off for the enemy nest.
         OurPushBreakers = 0;
         Vector2 sum = Vector2.Zero;
-        foreach (Ant ant in sim.Ants)
+        foreach (Ant ant in sim.LivingAnts)
         {
             if (ant.Team == Team && !ant.IsDead && ant.Type == AntType.Breaker && ant.Order.Role == Role.AttackNest)
             {

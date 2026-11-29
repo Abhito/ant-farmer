@@ -12,11 +12,7 @@ public static class InterceptBehavior
     public static void Update(Ant ant, Simulation sim)
     {
         // Stick with the current target rather than switching whenever another gets closer.
-        Ant target = ant.ChaseTarget is { IsDead: false } current && sim.CanAttack(ant, current)
-            ? current
-            : Combat.BestTarget(sim, ant, ant.PreviousPosition);
-
-        ant.ChaseTarget = target;
+        Ant target = Combat.KeepOrPick(sim, ant, _ => true, () => Combat.BestTarget(sim, ant, ant.PreviousPosition));
 
         if (target != null)
         {

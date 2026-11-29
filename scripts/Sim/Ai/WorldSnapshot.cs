@@ -15,7 +15,8 @@ public readonly record struct AntInfo(int Id, AntType Type, float Hp, Vector2 Po
 public readonly record struct FoodInfo(int Id, Vector2I Cell, int Amount, int StartAmount, float RegrowSecondsLeft);
 
 /// <summary>
-/// Everything one side's AI knows, as of the start of the tick. Read-only. Under fog of war, enemy ants,
+/// Everything one side's AI knows, as of the start of the tick. For MatchOver, the counters, nest HP and
+/// blackboard are from the end of the last tick, but ant positions and carrying are still its start. Read-only. Under fog of war, enemy ants,
 /// food piles and the enemy nest are only what this side has seen (see ColonyKnowledge).
 /// The enemy's food bank, build queue and deliveries are hidden.
 /// </summary>
@@ -47,10 +48,12 @@ public class WorldSnapshot
     public int MyDeliveries { get; private init; }
 
     public int MyKills { get; private init; }
-    public int EnemyKills { get; private init; }
 
     // What the enemy ants we killed had cost, and what our dead ants had cost.
     public int MyKillValue { get; private init; }
+
+    // Enemy Workers we've killed.
+    public int MyWorkerKills { get; private init; }
     public int MyLossValue { get; private init; }
 
     // This side's blackboard: facts worked out from what it knows.
@@ -59,6 +62,10 @@ public class WorldSnapshot
     public Stance Stance { get; private init; }
 
     public IReadOnlyList<AntInfo> MyAnts { get; private init; }
+
+    // How many of our living ants are of this type, counting one built this tick. The board's counts are
+    // from the end of the last tick, before this tick's builds came out.
+    public int MyLiving(AntType type) => MyAnts.Count(a => !a.Dead && a.Type == type);
 
     // Enemies we see now or remember.
     public IReadOnlyList<AntInfo> EnemyAnts { get; private init; }
@@ -71,7 +78,6 @@ public class WorldSnapshot
     // Empty until we've found the enemy nest.
     public IReadOnlyList<Vector2I> EnemyNest { get; private init; }
 
-    public MapData Map { get; private init; }
     public MatchSettings Settings { get; private init; }
 
     // How far guarding soldiers may go from their nest this match (rolled from the seed).
@@ -103,10 +109,10 @@ public class WorldSnapshot
             MyDeliveries = sim.Deliveries[team],
             MyKills = sim.Kills[team],
             MyKillValue = sim.KillValue[team],
+            MyWorkerKills = sim.WorkerKills[team],
             MyLossValue = sim.Ants.Where(a => a.Team == team && a.IsDead).Sum(a => sim.Stats(a).Cost),
             Board = sim.Blackboard(team),
             Stance = sim.Stance(team),
-            EnemyKills = sim.Kills[enemy],
             MyAnts = sim.Ants.Where(a => a.Team == team).Select(a => Describe(a, true)).ToList(),
             EnemyAnts = knowledge.Enemies
                 .OrderBy(e => e.Id)
@@ -121,7 +127,6 @@ public class WorldSnapshot
                 .ToList(),
             MyNest = sim.Map.Nests[team],
             EnemyNest = knowledge.EnemyNestKnown ? sim.Map.Nests[enemy] : new List<Vector2I>(),
-            Map = sim.Map,
             Settings = sim.Settings,
             DefendLeash = sim.DefendLeash,
             _knowledge = knowledge,

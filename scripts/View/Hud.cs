@@ -31,6 +31,13 @@ public partial class Hud : CanvasLayer
         _sim = sim;
         SelectedAnt = null;
         SelectedColony = null;
+        HoveredAnt = null;
+        _listedKey = "";
+        foreach (TeamCard card in _cards.Values)
+        {
+            card.LastHp = -1f;
+            card.FlashUntil = 0;
+        }
         _banner.Visible = false;
     }
 

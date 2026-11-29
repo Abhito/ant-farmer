@@ -19,8 +19,8 @@ The Commander's side of the AI (stances, what to build, learning) is in [AI.md](
 | **Cost** | 1 | 3 | 6 | 3 | 7 | 10 | 3 |
 | **Build time** | 1 s | 2 s | 2 s | 2 s | 3 s | 5 s | 1.5 s |
 | **HP** | 2 | 4 | 6 | 4 | 3 | 12 | 2 |
-| **Damage to ants** | – | 0.75 | 1.5 | 0.75 | 0.75 | – | 2 to every enemy ground ant within 2.5 cells, once |
-| **Damage to the nest** | – | 0.5 | 1 | 0.5 | 0.5 | 3 | 1, once |
+| **Damage to ants** | – | 0.75 | 1.5 | 0.75 | 1 | – | 2 to every enemy ground ant within 2.5 cells, once |
+| **Damage to the nest** | – | 0.5 | 1 | 0.5 | 0.5 | 2 | 1, once |
 | **Range** | – | 1.2 (melee) | 2.5 (ranged) | 1.2 (melee) | 3 (ranged) | 1.2 (melee) | 1.2 (melee) |
 | **Speed (cells/s)** | 7 | 5 | 5 | 5 | 6 | 3 | 7 |
 | **Food carried at once** | 2 | 1 | – | 1 | – | – | – |
@@ -56,8 +56,8 @@ No controller orders single ants. The learning Commander and the scripted oppone
 
 | Action | What the ant does | Score before the stance |
 |---|---|---|
-| **Explore** | Heads for the nearest unexplored area, keeping away from other explorers. During a re-scout, heads for the enemy nest | 0.5 × √(share unexplored), +0.35 while the enemy nest is unknown, +0.3 while no food is known. **Re-scout:** +1.0 (1.1 for Flyers), not scaled by the stance, while the enemy nest hasn't been seen for 60 s and fewer than 2 others are exploring |
-| **Gather** | Fetches food from the nearest known pile (avoiding recently raided piles when safer ones exist) and carries it home | 0.6 × (0.4 + 0.6 × odds), if any food is known |
+| **Explore** | Heads for the nearest unexplored area, keeping away from other explorers. During a re-scout, the (at most 2) ants holding a re-scout place head for the enemy nest instead | 0.5 × √(share unexplored), +0.35 while the enemy nest is unknown, +0.3 while no food is known. **Re-scout:** +1.0 (1.1 for Flyers), not scaled by the stance, while the enemy nest hasn't been seen for 60 s and this ant holds one of the 2 re-scout places or one is free |
+| **Gather** | Fetches food from the nearest known pile and carries it home | 0.6 × (0.4 + 0.6 × odds), if any food is known |
 | **Flee** | Runs home without fighting | (1 − odds) × (0.6 + 0.6 × share of HP lost). Halved for ground fighters, except Autonomous |
 | **Guard** | Stays inside the home area and attacks enemies that come in | 0.3 for ants that can't gather (Soldiers, Bombers), 0.15 for ants that can gather + 0.6 × (enemy attackers at our nest ÷ 3, up to 1) + 0.3 × danger |
 | **Fight** | Chases and attacks the nearest enemy it can hit (Breakers first; Flyers prefer targets that can't shoot back) | 0.9 for Soldiers and Bombers, 0.7 for others, if there's prey in sight (scaled by odds for Flyers) |
@@ -69,7 +69,7 @@ No controller orders single ants. The learning Commander and the scripted oppone
 
 ### Rules on top of the scores
 
-- **Re-scouting is a standing job.** When the colony hasn't seen the enemy nest for 60 s, up to 2 ants that can explore drop what they're doing and go look, whatever the stance.
+- **Re-scouting is a standing job.** When the colony hasn't seen the enemy nest for 60 s, up to 2 ants that can explore drop what they're doing and go look, whatever the stance. Each claims one of the 2 places and keeps it while it's exploring; other explorers keep exploring.
 - **Finish the job.** An ant carrying food delivers it before doing anything else. A Breaker that has set off for the nest keeps going.
 - **Don't flip.** A new action has to beat the current one by 0.05, or by 0.5 within 2 s of the last change. Fleeing only ever needs 0.05.
 - **Idle.** If nothing scores above 0.05, the ant waits at home.
@@ -163,7 +163,7 @@ The bullets under each table explain what changes when that isn't true.
 
 - **Flies straight** over rocks and hills, with no climbing cost, and sees farthest (10 cells).
 - **Only ranged attacks can hit it** (Soldiers and other Flyers).
-- Ranged, so it can hit any enemy ant.
+- Ranged, so it can hit any enemy ant. 1 damage per hit, so two hits kill a Worker.
 - **Can do:** Explore, Flee, Fight, Join group, Raid, Attack nest, Stop push, Keep watch. It can't gather or guard.
 
 | Stance | Top scores | Does |
@@ -186,8 +186,8 @@ The bullets under each table explain what changes when that isn't true.
 
 **The siege ant.** The main way to destroy a nest. Big and slow.
 
-- Deals **3 damage per hit to the nest**, and **can't attack ants**.
-- Takes **1 damage back per nest hit**, so it gets at most 12 hits (36 nest damage). A 100 HP nest needs about 3 Breakers that make it through.
+- Deals **2 damage per hit to the nest**, and **can't attack ants**.
+- Takes **1 damage back per nest hit**, so it gets at most 12 hits (24 nest damage). A 100 HP nest needs about 5 Breakers that make it through (or 4 plus some help from other ants), so a first push of 3 does real damage but rarely ends the match on its own.
 - **Can do:** Join group, Attack nest.
 
 | Stance | Join | Attack | Does |
@@ -199,7 +199,7 @@ The bullets under each table explain what changes when that isn't true.
 
 - **It only sets off from the strike group** (within 4 cells of the rally point), never alone from wherever it is. In an Assault, a Breaker at home first walks to the rally point, which is on the way.
 - **Once it sets off for the nest, it keeps going**, even if the stance changes. It ignores everything on the way.
-- **The Commander builds no Breakers while its push is underway**, and ends the Assault once every Breaker that set off has died, so Breakers don't follow a failed push one at a time.
+- **The Commander builds no Breakers while its push is underway**, and ends the Assault once every Breaker that set off has died, so Breakers don't follow a failed push one at a time. The scripted opponents do the same, except Turtle in its all-out attack.
 - **It never fights or flees.**
 
 ### Bomber
@@ -209,10 +209,10 @@ The bullets under each table explain what changes when that isn't true.
 - **Its first bite is a blast:** 2 damage to **every enemy ground ant within 2.5 cells** of its target, and the Bomber dies. Flyers are never hit, and the Bomber can't target them.
 - **Killing it first stops the blast.** With 2 HP, focused fire (especially from Soldiers' longer range) gets it before it arrives.
 - **On the enemy nest** it blows itself up for 1 nest damage.
-- **It picks its target by the blast:** a target counts as 0.5 cells closer per food of visible enemies the blast would catch, and it **only attacks where that's at least its own cost (3)**. So it ignores a lone Worker, but goes for a Generalist, a Soldier, a Breaker, or any group.
+- **It picks its target by the blast:** it values a blast by the food it would actually destroy. Each visible enemy ground ant within the blast counts its cost × min(1, 2 ÷ its current HP), so an ant the blast kills counts its full cost and a tougher one only the share of its HP the blast takes. A target counts as 0.5 cells closer per food of that value, and the Bomber **only attacks where it's at least its own cost (3)**. So it ignores a lone Worker (1), a lone Generalist (3 × 2/4 = 1.5), a lone Breaker (10 × 2/12 ≈ 1.7) or a lone Soldier (6 × 2/6 = 2), but goes for two Generalists together (3), a Soldier with a Generalist (3.5), a Generalist wounded down to 2 HP (3), or bigger groups.
 - **It counts as one hit's worth of fighting strength** (2) when ants judge their odds, since it only ever lands one.
 - **Can do:** Flee, Guard, Fight, Join group, Attack nest, Stop push. Fight scores 0.9 when there's prey worth blasting in sight.
-- **What beats it:** Flyers (it can't touch them), spread-out armies, and ranged fire that kills it on the way in. **What it beats:** escorted Breaker pushes and armies packed around a nest.
+- **What beats it:** Flyers (it can't touch them), spread-out armies, and ranged fire that kills it on the way in. **What it beats:** escorted Breaker pushes and armies packed around a nest. In an emergency at home, the Commander builds up to 2 of them when the attackers include a crowd on foot (see [AI.md](AI.md)).
 
 ## Rules for every ant
 

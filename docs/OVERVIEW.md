@@ -11,7 +11,7 @@ scripts/GameRunner.cs   Starts a match, steps it on a fixed clock, connects the 
 scripts/Sim/            Game logic (plain C#, no drawing)
 scripts/Sim/Ai/         Team controllers, WorldSnapshot, and the learning Commander
 scripts/View/           Drawing, camera, fog overlay, and interactive HUD/inspector
-scripts/Tools/          Batch runner, generated map loader, and map validator/metrics
+scripts/Tools/          Batch runner, learning series, generated map loader, and map validator/metrics
 tools/                  Standalone map generator CLI/core and evaluation/plot scripts
 ```
 
@@ -50,8 +50,8 @@ Pathfinder                    plain C# A* + lazy backward Dijkstra cost maps (O(
 |---|---|
 | `WorldSnapshot.cs` | Read-only fog-of-war snapshot passed to controllers each decision tick |
 | `ITeamController.cs`, `Controllers.cs` | Controller interface and factory (`Commander`, `Baseline`, `Rush`, `Economy`, `Turtle`, `Raider`, `Manual`) |
-| `Commander/` | `CommanderController` (dynamic scripting stances + emergency dual utility), `StanceWeights`, and `BuildUtility` |
-| `ScriptedController.cs` | Five fixed scripted opponents (`Baseline`, `Rush`, `Economy`, `Turtle`, `Raider`) using the same ant AI and fog |
+| `Commander/` | `CommanderController` (dynamic scripting stances + emergency dual utility), `StanceWeights` (can be passed from one match's Commander to the next to keep learning), and `BuildUtility` |
+| `ScriptedController.cs` | Five fixed scripted opponents (`Baseline`, `Rush`, `Economy`, `Turtle`, `Raider`) using the same ant AI, fog and emergency Defend; they stage Breakers at the rally point, then push until the push is over |
 | `ManualController.cs` | Fixed stance and repeating build pattern for manual testing |
 
 ### Drawing & UI: `scripts/View/`

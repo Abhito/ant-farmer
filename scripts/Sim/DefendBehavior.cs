@@ -13,12 +13,8 @@ public static class DefendBehavior
         Vector2I post = sim.Map.Nests[ant.Team][0];
 
         // Keep chasing the current target until it dies, stops being a valid target, or leaves the area.
-        Ant target = ant.ChaseTarget;
-        if (target == null || target.IsDead || !sim.CanAttack(ant, target) || !InHomeArea(target.PreviousPosition))
-            target = Combat.BestTarget(sim, ant, ant.PreviousPosition,
-                filter: other => InHomeArea(other.PreviousPosition));
-
-        ant.ChaseTarget = target;
+        Ant target = Combat.KeepOrPick(sim, ant, current => InHomeArea(current.PreviousPosition),
+            () => Combat.BestTarget(sim, ant, ant.PreviousPosition, filter: other => InHomeArea(other.PreviousPosition)));
 
         if (target != null)
             Combat.ChaseAndBite(ant, target, sim);

@@ -42,8 +42,13 @@ public class Simulation
     public IReadOnlyList<FoodPile> Food => _food;
     private readonly List<FoodPile> _food;
 
+    // Every ant ever spawned, dead or alive, indexed by id (the view draws the dead as fading marks).
     public IReadOnlyList<Ant> Ants => _ants;
     private readonly List<Ant> _ants = new();
+
+    // Only the living, in id order. Loops that skip the dead use this, so they don't slow down as ants die.
+    public IReadOnlyList<Ant> LivingAnts => _living;
+    private readonly List<Ant> _living = new();
 
     public IReadOnlyDictionary<Team, float> NestHp => _nestHp;
     private readonly Dictionary<Team, float> _nestHp = new();
@@ -69,6 +74,10 @@ public class Simulation
     // What the enemy ants a team killed had cost.
     public IReadOnlyDictionary<Team, int> KillValue => _killValue;
     private readonly Dictionary<Team, int> _killValue = new() { [Team.Red] = 0, [Team.Blue] = 0 };
+
+    // Enemy Workers each side has killed.
+    public IReadOnlyDictionary<Team, int> WorkerKills => _workerKills;
+    private readonly Dictionary<Team, int> _workerKills = new() { [Team.Red] = 0, [Team.Blue] = 0 };
 
     // Ticks until each nest's next free Generalist, while the colony is nearly wiped out.
     private readonly Dictionary<Team, int> _comebackTicks = new() { [Team.Red] = 0, [Team.Blue] = 0 };
@@ -207,7 +216,7 @@ public class Simulation
 
     public FoodPile FoodById(int id) => _food.FirstOrDefault(f => f.Id == id);
 
-    public int AliveCount(Team team) => _ants.Count(a => a.Team == team && !a.IsDead);
+    public int AliveCount(Team team) => _living.Count(a => a.Team == team);
 
     public IReadOnlyList<AntType> BuildQueue(Team team) => _buildQueue[team];
 
@@ -218,7 +227,7 @@ public class Simulation
     public int Population(Team team) => AliveCount(team) + _buildQueue[team].Count;
 
     // What the living ants cost. Breaks ties when time runs out.
-    public int ArmyValue(Team team) => _ants.Where(a => a.Team == team && !a.IsDead).Sum(a => Stats(a).Cost);
+    public int ArmyValue(Team team) => _living.Where(a => a.Team == team).Sum(a => Stats(a).Cost);
 
     private int Ticks(float seconds) => Mathf.RoundToInt(seconds * Settings.TicksPerSecond);
 
@@ -238,7 +247,11 @@ public class Simulation
                 .OrderBy(_ => _rng.Next()).ToList();
 
             for (int i = 0; i < army.Count; i++)
-                _ants.Add(new Ant(_ants.Count, team, army[i], Settings.Stats(army[i]).Hp, cells[i]));
+            {
+                var ant = new Ant(_ants.Count, team, army[i], Settings.Stats(army[i]).Hp, cells[i]);
+                _ants.Add(ant);
+                _living.Add(ant);
+            }
         }
     }
 
@@ -264,7 +277,7 @@ public class Simulation
         }
 
         // Ants sense each other from these start-of-tick values, so update order doesn't matter.
-        foreach (Ant ant in _ants)
+        foreach (Ant ant in _living)
         {
             ant.PreviousPosition = ant.Position;
             ant.PreviousCell = ant.Cell;
@@ -276,12 +289,9 @@ public class Simulation
 
         // Earlier ants win ties (like the last unit of food), so flip the order each tick.
         bool reverse = Tick % 2 == 1;
-        for (int i = 0; i < _ants.Count; i++)
+        for (int i = 0; i < _living.Count; i++)
         {
-            Ant ant = _ants[reverse ? _ants.Count - 1 - i : i];
-
-            if (ant.IsDead)
-                continue;
+            Ant ant = _living[reverse ? _living.Count - 1 - i : i];
 
             if (ant.BiteCooldownLeft > 0)
                 ant.BiteCooldownLeft--;
@@ -430,6 +440,7 @@ public class Simulation
         List<Vector2I> nest = Map.Nests[team];
         var ant = new Ant(_ants.Count, team, type, Settings.Stats(type).Hp, nest[_built[team]++ % nest.Count]);
         _ants.Add(ant);
+        _living.Add(ant);
         AntBuilt?.Invoke(this, ant);
         return ant;
     }
@@ -455,7 +466,19 @@ public class Simulation
 
     public bool IsAtNest(Ant ant) => Map.Nests[ant.Team].Contains(ant.Cell);
 
-    public float DistanceFromNest(Team team, Vector2 point) => Map.Nests[team].Min(cell => point.DistanceTo(cell));
+    // Called many times per tick, so a plain loop rather than LINQ (no allocation).
+    public float DistanceFromNest(Team team, Vector2 point)
+    {
+        List<Vector2I> nest = Map.Nests[team];
+        float best = float.MaxValue;
+        for (int i = 0; i < nest.Count; i++)
+        {
+            float distance = point.DistanceTo(nest[i]);
+            if (distance < best)
+                best = distance;
+        }
+        return best;
+    }
 
     // Only ranged attacks can reach a flyer, and only enemies our side can see can be targeted.
     public bool CanAttack(Ant biter, Ant target) =>
@@ -509,10 +532,10 @@ public class Simulation
             {
                 // A blast: every enemy ground ant near the target is hit, and the Bomber dies.
                 _attackFlashes.Add(new AttackFlash(biter.Position, target.Position, biter.Team, false, Tick, Settings.BlastRadius));
-                foreach (Ant victim in _ants)
+                foreach (Ant victim in _living)
                 {
                     if (victim.Team == biter.Team || victim.IsDead || Stats(victim).Flies
-                        || victim.Position.DistanceTo(target.Position) > Settings.BlastRadius)
+                        || victim.PreviousPosition.DistanceTo(target.PreviousPosition) > Settings.BlastRadius)
                         continue;
                     damage[victim] = damage.GetValueOrDefault(victim) + Stats(biter).AntDamage;
                     firstBiter.TryAdd(victim, biter);
@@ -551,14 +574,17 @@ public class Simulation
                 killer.Kills++;
                 _kills[killer.Team]++;
                 _killValue[killer.Team] += Stats(ant).Cost;
+                if (ant.Type == AntType.Worker)
+                    _workerKills[killer.Team]++;
                 _knowledge[killer.Team].Forget(ant.Id);
             }
 
             if (ant.CarryingFood && ant.CarriedFrom != null)
-                ant.CarriedFrom.Amount += ant.CarriedFood;
+                ant.CarriedFrom.Amount = Math.Min(ant.CarriedFrom.StartAmount, ant.CarriedFrom.Amount + ant.CarriedFood);
 
             ant.DiedTick = Tick;
             ant.Kill();
+            _living.Remove(ant);
         }
 
         _pendingBites.Clear();
@@ -623,6 +649,8 @@ public class Simulation
         IsOver = true;
         Winner = winner;
         EndReason = reason;
+        foreach ((Team team, ITeamController controller) in _controllers.OrderBy(p => p.Key))
+            controller.MatchOver(WorldSnapshot.Capture(this, team));
         MatchEnded?.Invoke(this);
     }
 }

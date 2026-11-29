@@ -94,6 +94,10 @@ public partial class GameRunner : Node
 
     [Export] public bool LogRoleChanges { get; set; } = true;
 
+    // Keep learning: a Commander keeps the stance weights its side learned in earlier matches (restart, new
+    // map), instead of starting from 100. Off by default; also switched from the toolbar.
+    [Export] public bool KeepLearning { get; set; }
+
     [ExportGroup("View")]
     [Export(PropertyHint.Range, "0.5,1,0.01")]
     public float CameraFill { get; set; } = 0.95f;
@@ -139,6 +143,7 @@ public partial class GameRunner : Node
         Hud.MapChosen += ChooseMap;
         Hud.NewMapPressed += NewMap;
         Hud.FitViewPressed += () => Camera.FitMap();
+        Hud.KeepLearningToggled += on => KeepLearning = on;
         Hud.AntPicked += Select;
         Hud.ColonyPicked += SelectColony;
         Hud.SelectionCleared += () => Select(null);
@@ -150,8 +155,21 @@ public partial class GameRunner : Node
     public override void _Process(double delta)
     {
         Hud.SimSpeed = SimSpeed;
+        Hud.KeepLearning = KeepLearning;
         Hud.Following = Camera.IsFollowing;
         AntView.Hovered = Hud.HoveredAnt;
+    }
+
+    private readonly Dictionary<Team, StanceWeights> _learned = new();
+
+    private ITeamController MakeController(Team team, ControllerKind kind)
+    {
+        if (kind != ControllerKind.Commander)
+            return Controllers.Create(kind);
+
+        if (!KeepLearning || !_learned.TryGetValue(team, out var weights))
+            _learned[team] = weights = new StanceWeights();
+        return new CommanderController { Weights = weights };
     }
 
     private void StartMatch()
@@ -175,8 +193,8 @@ public partial class GameRunner : Node
         };
 
         Sim = new Simulation(Map, settings);
-        Sim.SetController(Team.Red, Controllers.Create(RedController));
-        Sim.SetController(Team.Blue, Controllers.Create(BlueController));
+        Sim.SetController(Team.Red, MakeController(Team.Red, RedController));
+        Sim.SetController(Team.Blue, MakeController(Team.Blue, BlueController));
         if (Sim.Controller(Team.Red) is ManualController redManual)
             redManual.Stance = RedStance;
         if (Sim.Controller(Team.Blue) is ManualController blueManual)
@@ -570,6 +588,9 @@ public partial class GameRunner : Node
                     break;
                 case "legend":
                     _startLegend = true;
+                    break;
+                case "keep_learning":
+                    KeepLearning = true;
                     break;
                 case "select":
                     _startSelect = value;

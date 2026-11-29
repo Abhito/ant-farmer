@@ -16,7 +16,6 @@ namespace AntFarmer.Tools;
 /// </summary>
 public partial class BatchRunner : Node
 {
-    private const string MapPath = "res://maps/arena.txt";
 
     // One match to play. Index is its position in the fixed list, so any match can be re-run on its own.
     private record Job(int Index, string Run, string Variant, string Opponent, int Seed, Team StrategistSide);
@@ -28,27 +27,39 @@ public partial class BatchRunner : Node
     public override void _Ready()
     {
         string[] args = OS.GetCmdlineUserArgs();
-        int slice = args.Length > 0 ? int.Parse(args[0]) : 0;
-        int count = args.Length > 1 ? int.Parse(args[1]) : 1;
-        string outputDir = args.Length > 2 ? args[2] : ProjectSettings.GlobalizePath("res://results/raw");
-
-        Directory.CreateDirectory(outputDir);
-        string path = Path.Combine(outputDir, $"slice_{slice}.csv");
-
-        MapData map = MapLoader.LoadFile(MapPath);
-        List<Job> jobs = AllJobs().Where(j => j.Index % count == slice).ToList();
-
-        using (var writer = new StreamWriter(path))
+        int slice = 0, count = 1, jobsDone = 0;
+        string path = "";
+        try
         {
+            slice = args.Length > 0 ? int.Parse(args[0]) : 0;
+            count = args.Length > 1 ? int.Parse(args[1]) : 1;
+            string outputDir = args.Length > 2 ? args[2] : ProjectSettings.GlobalizePath("res://results/raw");
+            Directory.CreateDirectory(outputDir);
+            path = Path.Combine(outputDir, $"slice_{slice}.csv");
+
+            // Each match plays on one of the generated test maps, chosen by its seed.
+            var maps = GeneratedMaps.GenerateTestMaps();
+            List<Job> jobs = AllJobs().Where(j => j.Index % count == slice).ToList();
+            jobsDone = jobs.Count;
+
+            using var writer = new StreamWriter(path);
             writer.WriteLine(string.Join(",", Columns));
             foreach (Job job in jobs)
             {
-                writer.WriteLine(Play(job, map));
+                var (name, map) = maps[job.Seed % maps.Length];
+                writer.WriteLine(Play(job, map, name));
                 writer.Flush();
             }
         }
+        catch (System.Exception e)
+        {
+            // Quit with an error rather than leave the process (and run_evaluation.py) waiting forever.
+            GD.PrintErr($"Slice {slice}/{count} failed: {e}");
+            GetTree().Quit(1);
+            return;
+        }
 
-        GD.Print($"Slice {slice}/{count}: {jobs.Count} matches written to {path}");
+        GD.Print($"Slice {slice}/{count}: {jobsDone} matches written to {path}");
         GetTree().Quit();
     }
 
@@ -78,13 +89,13 @@ public partial class BatchRunner : Node
 
     private static readonly string[] Columns =
     {
-        "index", "run", "variant", "opponent", "seed", "strategist_side", "winner",
-        "strategist_score", "opponent_score", "seconds", "end_reason",
+        "index", "run", "variant", "opponent", "seed", "map", "strategist_side", "winner",
+        "strategist_nest_hp", "opponent_nest_hp", "strategist_deliveries", "opponent_deliveries", "seconds", "end_reason",
         "strategist_kills", "opponent_kills", "strategist_role_switches", "opponent_role_switches",
         "pile_size", "regrow_seconds", "defend_leash",
     };
 
-    private static string Play(Job job, MapData map)
+    private static string Play(Job job, MapData map, string mapName)
     {
         var sim = new Simulation(map, new MatchSettings { Seed = job.Seed });
         Team me = job.StrategistSide;
@@ -95,9 +106,10 @@ public partial class BatchRunner : Node
         // Count switches to a different role (not pile changes), after the opening decision.
         var lastRole = sim.Ants.ToDictionary(a => a.Id, a => a.Order.Role);
         var switches = new Dictionary<Team, int> { [Team.Red] = 0, [Team.Blue] = 0 };
+        sim.AntBuilt += (_, ant) => lastRole[ant.Id] = ant.Order.Role;
         sim.RoleChanged += (s, ant, reason) =>
         {
-            if (ant.Order.Role != lastRole[ant.Id] && s.Tick > 1)
+            if (lastRole.TryGetValue(ant.Id, out Role before) && ant.Order.Role != before && s.Tick > 1)
                 switches[ant.Team]++;
             lastRole[ant.Id] = ant.Order.Role;
         };
@@ -110,7 +122,8 @@ public partial class BatchRunner : Node
         var c = CultureInfo.InvariantCulture;
 
         return string.Join(",",
-            job.Index, job.Run, job.Variant, job.Opponent, job.Seed, me.ToString().ToLowerInvariant(), winner,
+            job.Index, job.Run, job.Variant, job.Opponent, job.Seed, mapName, me.ToString().ToLowerInvariant(), winner,
+            sim.NestHp[me].ToString("0.#", c), sim.NestHp[them].ToString("0.#", c),
             sim.Deliveries[me], sim.Deliveries[them], sim.ElapsedSeconds.ToString("0.0", c), endReason,
             sim.Kills[me], sim.Kills[them], switches[me], switches[them],
             sim.PileSize, sim.RegrowSeconds.ToString("0.00", c), sim.DefendLeash.ToString("0.00", c));

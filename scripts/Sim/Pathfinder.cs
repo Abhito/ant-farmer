@@ -182,7 +182,7 @@ public class Pathfinder
 
     // Whether an ant can step from this cell in this direction: the next cell is walkable, and a diagonal
     // step doesn't cut the corner of a blocked cell.
-    private bool CanStep(Vector2I from, Vector2I direction)
+    public bool CanStep(Vector2I from, Vector2I direction)
     {
         if (!IsWalkable(from + direction))
             return false;

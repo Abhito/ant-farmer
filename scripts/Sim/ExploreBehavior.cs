@@ -4,7 +4,7 @@ namespace AntFarmer.Sim;
 
 /// <summary>
 /// Head for the nearest unexplored area, spreading out from other explorers. When the colony wants to look
-/// at the enemy nest again, go there instead.
+/// at the enemy nest again, up to MaxRescouts explorers claim the job and go there instead.
 /// </summary>
 public static class ExploreBehavior
 {
@@ -13,11 +13,11 @@ public static class ExploreBehavior
         ColonyKnowledge knowledge = sim.Knowledge(ant.Team);
         Pathfinder pathfinder = sim.PathfinderFor(ant);
 
-        if (sim.Blackboard(ant.Team).RescoutNeeded)
+        // Only real explorers take the re-scout. Other jobs fall back to exploring when they have nothing to
+        // do, and must not take (and then lose) a place.
+        if (ant.Order.Role == Role.Explore && sim.Blackboard(ant.Team).ClaimRescout(ant.Id))
         {
-            var nest = sim.Map.Nests[Simulation.Opponent(ant.Team)];
-            if (ant.Destination is not Vector2I goal || !nest.Contains(goal))
-                ant.GoTo(pathfinder.NearestCell(ant.Cell, nest), pathfinder);
+            ant.HeadForAny(sim.Map.Nests[Simulation.Opponent(ant.Team)], pathfinder);
             return;
         }
 

@@ -21,7 +21,9 @@ public class CommanderController : ITeamController
     // Off: the weights stay where they started, so only the situation factor shapes the draw among the valid ones.
     public bool Learning { get; init; } = true;
 
-    public StanceWeights Weights { get; } = new();
+    // The learned stance weights. Pass in the weights of an earlier match's Commander to keep learning across
+    // a series of matches (the same object goes on being updated); by default each match starts fresh.
+    public StanceWeights Weights { get; init; } = new();
     public BuildUtility Builder { get; init; } = new();
 
     public float RoundSeconds { get; init; } = 20f;
@@ -41,11 +43,20 @@ public class CommanderController : ITeamController
     // Once the enemy nest and some food are known, Explore is only allowed below this share explored.
     public float ExploreUntil { get; init; } = 0.7f;
 
-    // A round cut short by an emergency is only scored if it lasted this long.
+    // A round cut short by an emergency, or still running when the match ends, is only scored if it lasted
+    // this long.
     public float MinScoredSeconds { get; init; } = 5f;
 
     // Rolling window (seconds) used to estimate the colony's recent food income rate.
     public float IncomeWindowSeconds { get; init; } = 60f;
+
+    // Round scoring adjustments: own nest damage in Defend and Intercept rounds (2 in others), a Raid's
+    // Worker kills (instead of their cost of 1), credit per food delivered in Expand rounds, and how much of an
+    // Assault's result the Amass before it shares.
+    public float NestTakenInDefence { get; init; } = 0.5f;
+    public float RaidWorkerKillValue { get; init; } = 3f;
+    public float ExpandDeliveryCredit { get; init; } = 0.2f;
+    public float AmassShare { get; init; } = 0.5f;
 
     // Divides the round's gain (in food) before the logistic curve turns it into a 0-1 fitness.
     public float FitnessScale { get; init; } = 15f;
@@ -61,7 +72,7 @@ public class CommanderController : ITeamController
         public float Start;
         public float UsualRate;
         public string Reason;
-        public int KillValue, LossValue, Deliveries, PilesKnown;
+        public int KillValue, LossValue, Deliveries, PilesKnown, WorkerKills;
         public float EnemyNestHp, MyNestHp;
         public bool EnemyNestKnown;
         public bool Rescout;
@@ -101,7 +112,7 @@ public class CommanderController : ITeamController
         ChooseStance(world, enemyAtTheirNest, orders);
 
         if (world.MyBuildQueue.Count == 0 && world.MyPopulation < world.Settings.PopulationCap
-            && Builder.Choose(world) is { } build
+            && Builder.Choose(world, orders.Stance ?? world.Stance) is { } build
             && world.MyFood >= world.Settings.Stats(build.Type).Cost)
         {
             orders.Builds.Add(new BuildRequest(build.Type, build.Reason));
@@ -110,13 +121,21 @@ public class CommanderController : ITeamController
         return orders;
     }
 
+    // The round still running when the match ends (often the Assault that won it) is scored too, so the
+    // weights, and any learning carried into the next match, see it.
+    public void MatchOver(WorldSnapshot world)
+    {
+        if (_round != null)
+            Finish(world, world.ElapsedSeconds - _round.Start >= MinScoredSeconds, "match ended");
+    }
+
     private void ChooseStance(WorldSnapshot world, float enemyAtTheirNest, TeamOrders orders)
     {
         Blackboard board = world.Board;
         float now = world.ElapsedSeconds;
 
         // Emergency outranks everything (dual utility): defend whatever the plan was.
-        if (board.ThreatsAtHome > 0 && board.ThreatValueAtHome > board.FightersValueAtHome)
+        if (board.Emergency)
         {
             if (!_emergency)
             {
@@ -171,6 +190,10 @@ public class CommanderController : ITeamController
         if (_round.Stance == Stance.Assault && _round.OurPushStarted && world.Board.OurPushBreakers == 0)
             return true;
 
+        // No Breakers at all: nothing to assault with.
+        if (_round.Stance == Stance.Assault && world.MyLiving(AntType.Breaker) == 0)
+            return true;
+
         float length = world.ElapsedSeconds - _round.Start;
         if (length < MinStanceSeconds)
             return false;
@@ -181,8 +204,6 @@ public class CommanderController : ITeamController
             Stance.Intercept when world.Board.PushBreakers == 0 => true,
             // Found what matters.
             Stance.Explore when !ExploreAllowed(world) => true,
-            // The breakers are spent.
-            Stance.Assault when world.Board.MyBreakers == 0 => true,
             // The push is underway: no time limit (it ends above, once the push is over).
             Stance.Assault when _round.OurPushStarted => false,
             Stance.Assault => length >= AssaultSeconds,
@@ -201,12 +222,13 @@ public class CommanderController : ITeamController
             allowed.Add(Stance.Expand);
         // Amass stages an Assault, which needs Breakers: without one, a strike group would just stand in
         // the field.
-        if (world.EnemyNestKnown && board.MyBreakers > 0)
+        int breakers = world.MyLiving(AntType.Breaker);
+        if (world.EnemyNestKnown && breakers > 0)
             allowed.Add(Stance.Amass);
         if (world.EnemyNestKnown || board.EnemyGatherers.Count > 0)
             allowed.Add(Stance.Raid);
         // Never attack blind: we must have looked at the enemy nest recently.
-        if (world.EnemyNestKnown && !board.RescoutNeeded && board.MyBreakers > 0
+        if (world.EnemyNestKnown && !board.RescoutNeeded && breakers > 0
             && board.MyArmyValue >= AssaultRatio * enemyAtTheirNest)
             allowed.Add(Stance.Assault);
         // Enemy breakers are out of their base.
@@ -279,6 +301,7 @@ public class CommanderController : ITeamController
             UsualRate = RecentDeliveryRate(world),
             Reason = $"round {_rounds}: {reason}",
             KillValue = world.MyKillValue,
+            WorkerKills = world.MyWorkerKills,
             LossValue = world.MyLossValue,
             Deliveries = world.MyDeliveries,
             PilesKnown = world.Food.Count,
@@ -292,9 +315,11 @@ public class CommanderController : ITeamController
 
     /// <summary>
     /// Scores the round and updates the weights. The gain is measured in food:
-    /// enemy value killed - our value lost + 2 x (nest damage dealt - nest damage taken)
-    /// + 0.5 x (food delivered - what our recent income rate would have brought in)
-    /// and, for Explore rounds only, + 4 per pile found + 15 for finding the enemy nest.
+    /// enemy value killed - our value lost + 2 x nest damage dealt - 2 x nest damage taken (0.5 x in Defend
+    /// and Intercept rounds) + 0.5 x (food delivered - what our recent income rate would have brought in);
+    /// plus, for Explore rounds, 4 per pile found, 15 for finding the enemy nest and 5 for a finished
+    /// re-scout; for Raid rounds, 2 more per enemy Worker killed (3 each in all); for Expand rounds, 0.2 per
+    /// food delivered. An Amass just before an Assault shares the Assault's result at half strength.
     /// A logistic curve turns it into a fitness from 0 to 1, with 0.5 for no gain.
     /// Round 1 (the forced opening scout) is never judged, so Explore doesn't start inflated.
     /// </summary>
@@ -305,9 +330,21 @@ public class CommanderController : ITeamController
 
         float length = world.ElapsedSeconds - e.Start;
         float usualIncome = e.UsualRate * length;
+        // Defend and Intercept rounds are thrown at an attack already underway, so the nest damage that gets
+        // through counts for less there; otherwise a round that stops most of a push still scores badly.
+        float nestTakenWeight = e.Stance is Stance.Defend or Stance.Intercept ? NestTakenInDefence : 2f;
+        int delivered = world.MyDeliveries - e.Deliveries;
         float gain = (world.MyKillValue - e.KillValue) - (world.MyLossValue - e.LossValue)
-                     + 2f * (e.EnemyNestHp - world.EnemyNestHp) - 2f * (e.MyNestHp - world.MyNestHp)
-                     + 0.5f * (world.MyDeliveries - e.Deliveries - usualIncome);
+                     + 2f * (e.EnemyNestHp - world.EnemyNestHp) - nestTakenWeight * (e.MyNestHp - world.MyNestHp)
+                     + 0.5f * (delivered - usualIncome);
+        // A Raid's Worker kills count as RaidWorkerKillValue each (the income the enemy loses), not the
+        // Worker's cost of 1.
+        if (e.Stance == Stance.Raid)
+            gain += (RaidWorkerKillValue - 1f) * (world.MyWorkerKills - e.WorkerKills);
+        // A quiet Expand round is measured against our usual income, so it scores about even and would slowly
+        // lose weight to rounds with fighting. A small credit for what it delivered keeps it in the mix.
+        if (e.Stance == Stance.Expand)
+            gain += ExpandDeliveryCredit * delivered;
         if (e.Stance == Stance.Explore)
             gain += 4f * (world.Food.Count - e.PilesKnown) + (world.EnemyNestKnown && !e.EnemyNestKnown ? 15f : 0f)
                     + (e.Rescout && !world.Board.RescoutNeeded ? 5f : 0f);
@@ -321,9 +358,10 @@ public class CommanderController : ITeamController
         {
             Weights.Reward(e.Stance, fitness);
 
-            // An Assault is set up by Amass, so a recent Amass shares the Assault's result.
+            // An Assault is set up by Amass, so a recent Amass shares the Assault's result, at half strength:
+            // a failed push is mostly the Assault's fault, not the staging's.
             if (e.Stance == Stance.Assault && History.TakeLast(2).Any(r => r.Stance == Stance.Amass))
-                Weights.Reward(Stance.Amass, fitness);
+                Weights.Reward(Stance.Amass, Weights.BreakEven + AmassShare * (fitness - Weights.BreakEven));
         }
 
         History.Add(new Round(e.Number, e.Stance, e.Start, world.ElapsedSeconds, gain, fitness, updateWeights, note));

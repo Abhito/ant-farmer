@@ -61,7 +61,7 @@ The Commander sets one stance for the whole colony. There are seven:
 | Stance | What the colony does |
 |---|---|
 | **Explore** | Generalists, Workers and Flyers scout unexplored areas. Every match starts here |
-| **Expand** | Focus on food. Fighters stay home and guard the nest |
+| **Expand** | Focus on food. Fighters guard the nest, but still fight enemies they see |
 | **Defend** | Fighters guard the nest; Generalists keep gathering until there's a threat |
 | **Amass** | Build up a strike group at the forward rally point, at most 40% of the way to the enemy nest. Don't attack yet. Only once the enemy nest is known and we have a Breaker |
 | **Raid** | Flyers and spare Soldiers go after enemy workers |
@@ -70,7 +70,7 @@ The Commander sets one stance for the whole colony. There are seven:
 
 - **Emergency (dual utility):** if enemy attackers at our nest are worth more than our fighters there, the stance is Defend, whatever else is going on.
 - **Otherwise the stance is learned (dynamic scripting).** Each stance has a weight. The Commander picks a stance with chances from those weights, and only from stances that make sense right now. For example, Assault needs at least one Breaker and an army worth at least the enemy ants we've seen near their nest. The stance is held for a round (20 s; an Assault lasts until its push is over). Then the Commander scores how it went (army value traded, nest damage, food delivered, discoveries) and adjusts that stance's weight. So against a Turtle that piles up soldiers, small attacks score badly and the Commander drifts toward Amass and Raid.
-- A stance is kept for at least 10 s *(start)*, so the colony doesn't flip back and forth (§6.4.2). The emergency override cuts a round short at once, a new enemy push cuts it short after 5 s (so Intercept can be picked), and an Assault ends as soon as its push is over (see [AI.md](AI.md#rounds)).
+- A stance is kept for at least 10 s *(start)*, so the colony doesn't flip back and forth (§6.4.2). The emergency override cuts a round short at once, a new enemy push cuts it short after 5 s (so Intercept can be picked), and an Assault ends as soon as its push is over, or at once if we have no Breakers (see [AI.md](AI.md#rounds)).
 
 ### What to build
 
@@ -78,7 +78,7 @@ The Commander scores each ant type and builds the best (utility, Millington §5.
 
 ### The blackboard
 
-What the colony **knows**, not the true game state (see [Fog of war](#fog-of-war)): known piles, the enemy nest once found, enemies seen now or remembered, and estimates worked out from them, such as the enemy army's strength, enemy attackers near our nest, and our strike group's strength. Ants read it instead of each one scanning the whole map.
+What the colony **knows**, not the true game state (see [Fog of war](#fog-of-war)): known piles, the enemy nest once found, enemies seen now or remembered, and estimates worked out from them, such as the enemy army's strength, enemy attackers near our nest, and our strike group's strength. Ants read it for colony-wide facts; for what's right around them (enemies in sight, their odds, a Bomber's blast) each ant looks at the ants it can see.
 
 ### Fog of war
 
@@ -91,7 +91,7 @@ A colony starts out knowing only the **terrain** (rocks and hills) and **its own
 | **Explored cells** | Once seen, a cell stays explored |
 | **Food piles** | Known once seen. The amount we know is from the last time we saw it |
 | **Enemy nest** | Known once seen. It doesn't move, so it stays known |
-| **Enemy ants** | Visible only while one of ours can see them. After that we remember where and when we last saw each one, and the memory fades after 30 s *(start)* |
+| **Enemy ants** | Visible only while one of ours can see them. After that we remember where and when we last saw each one. The memory fades after 30 s *(start)*, or as soon as the spot where it was last seen is well inside the sight of one of our ants or our nest (1.5 cells in from the edge) and it isn't there |
 | **Being attacked** | An enemy that hits our ant or nest is seen |
 | **Always hidden** | The enemy's food bank and build queue |
 
@@ -121,31 +121,31 @@ Each ant scores the actions its type allows and takes the best. Its inputs are i
 - **Finish the current job:** an ant carrying food delivers it before switching, and a Breaker that has set off for the nest keeps going. Ants keep a choice for at least 2 s unless something much better comes up.
 - **Autonomous:** same actions and scoring as a Generalist, but the stance isn't one of its inputs. It also refuses fights it would lose, unless it gets a kill.
 - **Breakers** only ever wait with the strike group or attack the nest, and only set off for the nest from the strike group at the rally point. While they push, the other attackers each escort one Breaker.
-- **Bombers** only see prey worth their blast (at least their own cost in enemy ground ants), so they don't waste themselves on a lone Worker.
+- **Bombers** only see prey worth their blast: it must destroy at least their own cost in enemy ground ants, each counting its cost times the share of its HP the blast takes. So they don't waste themselves on a lone Worker, Generalist, Soldier or Breaker.
 - Every ant keeps a short "why" for its last choice, for the debug view and the video.
 
 Every score, stance multiplier and rule is in [AI.md](AI.md).
 
 ## Opponents
 
-The scripted opponents are scripted commanders (`scripts/Sim/Ai/ScriptedController.cs`). They steer their ants only through the stance and use the same ant AI as the Commander, so a match is commander against commander, with the same ants. They never learn and have no emergency rule.
+The scripted opponents are scripted commanders (`scripts/Sim/Ai/ScriptedController.cs`). They steer their ants only through the stance and use the same ant AI as the Commander, so a match is commander against commander, with the same ants. They never learn, but they use the same emergency rule: when enemies at their nest outmatch their fighters there, they switch to Defend.
 
-Each one builds Workers up to its target, replacing any that die, then repeats its build pattern, one ant at a time. It scouts first (Explore until the enemy nest is found), then holds its base stance. When enough Breakers are ready it switches to Assault, and goes back to its base stance once they're all dead.
+Each one builds Workers up to its target, replacing any that die, then repeats its build pattern, one ant at a time. It scouts first (Explore until the enemy nest is found), then holds its base stance. Once it has enough Breakers it stages them at the rally point (Amass) until that many are in the strike group or 20 s have passed, then switches to Assault until that push is over (its Breakers are dead or the nest is broken, or none set off within 20 s), and goes back to its base stance. It builds no Breakers during the Assault, so none follow alone. If no Breaker sets off, it holds its base stance for 20 s before staging again. Turtle's all-out attack after 400 s is the exception: it stays in Assault and keeps sending Breakers as they're built.
 
 | Opponent | Builds | Base stance | Attacks |
 |---|---|---|---|
-| **Baseline** | Workers to 6, then Soldier, Breaker, ... | Expand | Whenever 3 Breakers are ready |
-| **Rush** | Workers to 3, then Breaker, Generalist, ... | Expand | Whenever 2 Breakers are ready |
-| **Economy** | Workers to 10, then Generalist, Soldier, Breaker, ... | Expand | With 6 Breakers |
-| **Turtle** | Workers to 6, then Soldier, Soldier, Breaker, ... | Defend | With everything from 400 s on |
-| **Raider** | Workers to 6, then Flyer, Soldier, ... | Raid | Never; it wins by starving the enemy |
+| **Baseline** | Workers to 8, then Soldier, Breaker, ... | Expand | Whenever 3 Breakers are ready |
+| **Rush** | Workers to 5, then Breaker, Soldier, Generalist, ... | Expand | Whenever 3 Breakers are ready |
+| **Economy** | Workers to 12, then Generalist, Soldier, Breaker, ... | Expand | Whenever 4 Breakers are ready |
+| **Turtle** | Workers to 8, then Soldier, Soldier, Breaker, ... | Defend | Whenever 4 Breakers are ready, and with everything from 400 s on |
+| **Raider** | Workers to 8, then Flyer, Soldier, Flyer, Breaker, ... | Raid | Whenever 3 Breakers are ready; between pushes it raids enemy workers |
 
-Round robin among them (large arena, seeds 1–2, both sides, 16 matches each): Turtle won 15, Raider 10, Economy 9, Baseline 4, Rush 2.
+Round robin among an earlier version of them (large arena, seeds 1–2, both sides, 16 matches each): Turtle won 15, Raider 10, Economy 9, Baseline 4, Rush 2.
 
 ## Experiments this allows
 
 - The Commander against each scripted opponent.
-- Learning on or off (fixed stance weights).
+- Learning on or off (fixed stance weights), and learning carried over from match to match or starting fresh each time (see [AI.md](AI.md#learning-across-matches)).
 - Autonomous ants against Generalists: what is central command worth?
 
 ## Risks to watch
@@ -164,7 +164,7 @@ The map format doesn't change. Flyers ignore rocks and hills, so walled-in nests
 
 ## Build order
 
-Each item leaves a working game. Earlier work: combat, building ants, a first rule-based Strategist, per-type visuals. **All eight are done**; the batch results in [EVALUATION.md](EVALUATION.md) come from an earlier version and will be redone.
+Each item leaves a working game. Earlier work: combat, building ants, a first rule-based Strategist, per-type visuals. **All eight are done**. [EVALUATION.md](EVALUATION.md) has a quick check of the current version; its full batch results come from an earlier version and will be redone.
 
 1. **New types and combat:** Generalist, Autonomous and Flyer types; new stats; ranged attacks; flying movement; only ranged attacks hit flyers.
 2. **Fog of war and the blackboard:** sight, explored cells, known piles and nest, remembered enemies. Start with 4 Generalists.

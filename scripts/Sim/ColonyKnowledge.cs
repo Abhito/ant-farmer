@@ -35,6 +35,10 @@ public class ColonyKnowledge
     // Where each explorer is heading, so explorers spread out.
     private readonly Dictionary<int, Vector2I> _exploreTargets = new();
 
+    // A remembered enemy is forgotten once the spot it was last seen in is at least this far inside one of
+    // our ants' sight and it isn't there.
+    private const float ForgetMargin = 1.5f;
+
     // Ants whose reachable area is already completely explored (explored cells never revert).
     private readonly HashSet<int> _exploreExhausted = new();
 
@@ -94,8 +98,8 @@ public class ColonyKnowledge
         float nestSightSq = sim.Settings.NestSight * sim.Settings.NestSight;
         foreach (Vector2I cell in sim.Map.Nests[Team])
             eyes.Add((cell, sim.Settings.NestSight, nestSightSq));
-        foreach (Ant ant in sim.Ants)
-            if (ant.Team == Team && !ant.IsDead)
+        foreach (Ant ant in sim.LivingAnts)
+            if (ant.Team == Team)
             {
                 float sight = sim.Stats(ant).Sight;
                 eyes.Add((ant.Position, sight, sight * sight));
@@ -140,7 +144,14 @@ public class ColonyKnowledge
                 See(enemy);
         }
 
-        // Forget enemies not seen for a while.
+        // Forget enemies whose last-seen spot is clearly in view (not just at the edge of sight, which an enemy
+        // walking away has only just left) and empty: they've moved on.
+        foreach (int id in _enemies.Values
+                     .Where(e => !_visibleNow.Contains(e.Id) && eyes.Any(eye => eye.Point.DistanceTo(e.Position) <= eye.Radius - ForgetMargin))
+                     .Select(e => e.Id).ToList())
+            _enemies.Remove(id);
+
+        // And enemies not seen for a while.
         int forgetAfter = (int)(sim.Settings.MemorySeconds * sim.Settings.TicksPerSecond);
         foreach (int id in _enemies.Values.Where(e => _tick - e.SeenTick > forgetAfter).Select(e => e.Id).ToList())
             _enemies.Remove(id);
@@ -237,7 +248,7 @@ public class ColonyKnowledge
             foreach (Vector2I step in Steps)
             {
                 Vector2I next = cell + step;
-                if (!pathfinder.IsWalkable(next) || seen[next.X, next.Y])
+                if (!pathfinder.CanStep(cell, step) || seen[next.X, next.Y])
                     continue;
                 seen[next.X, next.Y] = true;
                 queue.Enqueue(next);

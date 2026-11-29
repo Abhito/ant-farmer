@@ -14,7 +14,7 @@ For the game itself, see [OVERVIEW.md](OVERVIEW.md). For setup, see the [README]
 
 ## Who does what
 
-- **Generator** (`scripts/Gen/`): the algorithm, parameters, presets and repair step.
+- **Generator** (`tools/MapGenerator.Core/`): the algorithm, parameters, presets and repair step.
 - **Checker and game side** (`scripts/Tools/`, `GameRunner.cs`, `tools/*.py`): validity checks, measurements, batch runs, plots, and playing matches on generated maps.
 
 Stick to your own files and ask before changing the other side's.

@@ -26,4 +26,8 @@ public interface ITeamController
     string Name { get; }
 
     TeamOrders Decide(WorldSnapshot world);
+
+    // Called once when the match ends, with a last look at the board (for example to score the round that
+    // was still running). Most controllers have nothing to do.
+    void MatchOver(WorldSnapshot world) { }
 }

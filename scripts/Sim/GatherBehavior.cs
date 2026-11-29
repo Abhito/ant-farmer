@@ -29,9 +29,7 @@ public static class GatherBehavior
 
     private static void HeadToNest(Ant ant, Simulation sim)
     {
-        List<Vector2I> nest = sim.Map.Nests[ant.Team];
-        if (ant.Destination is not Vector2I goal || !nest.Contains(goal))
-            ant.GoTo(sim.PathfinderFor(ant).NearestCell(ant.Cell, nest), sim.PathfinderFor(ant));
+        ant.HeadForAny(sim.Map.Nests[ant.Team], sim.PathfinderFor(ant));
     }
 
     private static void SeekFood(Ant ant, Simulation sim)
@@ -62,11 +60,6 @@ public static class GatherBehavior
         }
     }
 
-    // Piles near where a gatherer was recently killed get a detour penalty, so gatherers shift to safer piles.
-    private const float DangerRadius = 8f;
-    private const float DangerCostPenalty = 30f;
-    private const float DangerWaitPenalty = 6f;
-
     // A known pile that we last saw with food, or, while regrowing, the one this ant chose to wait at because
     // no known pile has food. Uses colony knowledge so fog of war is never leaked.
     private static bool WorthVisiting(Ant ant, FoodPile pile, Simulation sim)
@@ -89,7 +82,6 @@ public static class GatherBehavior
     {
         ColonyKnowledge knowledge = sim.Knowledge(ant.Team);
         Pathfinder pathfinder = sim.PathfinderFor(ant);
-        Vector2I? raided = sim.Blackboard(ant.Team).RaidedSpot;
         float speed = sim.Settings.AntSpeed * sim.Stats(ant).Speed;
         FoodPile best = null;
         float bestWait = float.MaxValue;
@@ -99,8 +91,6 @@ public static class GatherBehavior
             float regrowLeft = Math.Max(0, known.RegrowTicksLeft - (sim.Tick - known.SeenTick)) / (float)sim.Settings.TicksPerSecond;
             float walk = pathfinder.TravelCost(ant.Cell, known.Cell) / speed;
             float wait = Math.Max(walk, regrowLeft);
-            if (raided is Vector2I spot && ((Vector2)known.Cell).DistanceTo(spot) <= DangerRadius)
-                wait += DangerWaitPenalty;
             if (wait < bestWait - Simulation.TieTolerance)
             {
                 bestWait = wait;
@@ -117,7 +107,6 @@ public static class GatherBehavior
         float bestCost = float.MaxValue;
 
         ColonyKnowledge knowledge = sim.Knowledge(ant.Team);
-        Vector2I? raided = sim.Blackboard(ant.Team).RaidedSpot;
         foreach (FoodPile pile in sim.Food)
         {
             // Only piles we know about and last saw with food.
@@ -125,8 +114,6 @@ public static class GatherBehavior
                 continue;
 
             float cost = sim.PathfinderFor(ant).TravelCost(ant.Cell, pile.Cell);
-            if (raided is Vector2I spot && ((Vector2)pile.Cell).DistanceTo(spot) <= DangerRadius)
-                cost += DangerCostPenalty;
             if (Pathfinder.IsCloser(ant.Cell, pile.Cell, cost, best?.Cell, bestCost))
             {
                 bestCost = cost;
