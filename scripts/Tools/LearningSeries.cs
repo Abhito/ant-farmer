@@ -15,7 +15,7 @@ namespace AntFarmer.Tools;
 /// writes the result and the weights after each match to a CSV, to plot the learning curve.
 /// Options after "--": opponent=Turtle (default), matches=20, carry=off (each match starts fresh, for
 /// comparison), out=path.csv (default res://results/learning_series_OPPONENT_carry.csv, or _fresh.csv with
-/// carry=off). The Commander plays red and blue in turn, and the maps rotate through the three test maps.
+/// carry=off). The Commander plays red and blue in turn, and the maps rotate through the test maps.
 /// </summary>
 public partial class LearningSeries : Node
 {
@@ -62,7 +62,9 @@ public partial class LearningSeries : Node
                              string.Join(",", stances.Select(s => "weight_" + s.ToString().ToLowerInvariant())));
             for (int i = 0; i < matches; i++)
             {
-                var (mapName, map) = maps[i % maps.Length];
+                var mapEntry = maps[i % maps.Length];
+                string mapName = mapEntry.Name;
+                MapData map = mapEntry.Map;
                 Team me = i % 2 == 0 ? Team.Red : Team.Blue;
                 Team them = Simulation.Opponent(me);
                 if (!carry)

@@ -117,6 +117,7 @@ public class Simulation
     public bool HasRoleChangedListeners => RoleChanged != null;
 
     public event Action<Simulation, Ant> AntBuilt;
+    public event Action<Simulation, Ant, float> NestHit;
 
     // An ant was paid for and added to the build queue, with the AI's reason.
     public event Action<Simulation, Team, AntType, string> BuildQueued;
@@ -556,7 +557,9 @@ public class Simulation
             Vector2I hitCell = Map.Nests[enemy].OrderBy(c => ant.Position.DistanceSquaredTo(c)).First();
             _attackFlashes.Add(new AttackFlash(ant.Position, hitCell, ant.Team, Settings.IsRanged(ant.Type), Tick));
             ant.BiteCooldownLeft = Ticks(Jittered(Settings.BiteCooldownSeconds, Settings.BiteCooldownJitter));
-            _nestHp[enemy] = Mathf.Max(0f, _nestHp[enemy] - Stats(ant).NestDamage);
+            float nestDamage = Stats(ant).NestDamage;
+            NestHit?.Invoke(this, ant, nestDamage);
+            _nestHp[enemy] = Mathf.Max(0f, _nestHp[enemy] - nestDamage);
             _knowledge[ant.Team].SeeEnemyNestHp(_nestHp[enemy], Tick);
             // A Bomber blows itself up on the nest.
             damage[ant] = damage.GetValueOrDefault(ant) + (Stats(ant).Explodes ? ant.Hp : Settings.NestRecoil);

@@ -14,6 +14,7 @@ PROJECT = Path(__file__).resolve().parent.parent
 OPPONENTS = ["Baseline", "Rush", "Economy", "Turtle", "Raider"]
 ABLATION_OPPONENTS = ["Baseline", "Rush", "Economy"]
 VARIANTS = ["Full", "Learning off", "Autonomous"]
+MAP_TYPES = ["Open", "Caves", "Highlands", "Contested"]
 
 
 def wilson(wins, n, z=1.96):
@@ -74,9 +75,17 @@ def main():
         lines.append([opponent, s["n"], f"{s['wins']}-{s['draws']}-{s['losses']}",
                       f"{pct(s['rate'])} ({pct(s['low'])}-{pct(s['high'])})", f"{s['margin']:+.1f}",
                       f"{s['seconds']:.0f} s", s["time_limit"], f"{s['switches']:.1f}"])
-    sections.append("## Main run (seeds 1001-1070, both sides)\n\n" + table(
+    sections.append("## Main run (seeds 1001-1080, both sides)\n\n" + table(
         ["Opponent", "Matches", "W-D-L", "Win rate (95% CI)", "Avg nest HP margin", "Avg length", "Hit time limit",
          "Role switches"], lines))
+
+    lines = []
+    for map_type in MAP_TYPES:
+        s = stats([r for r in rows if r["map_type"] == map_type])
+        lines.append([map_type, s["n"], f"{s['wins']}-{s['draws']}-{s['losses']}",
+                      f"{pct(s['rate'])} ({pct(s['low'])}-{pct(s['high'])})", f"{s['margin']:+.1f}"])
+    sections.append("## Results by map type (all runs)\n\n" + table(
+        ["Map type", "Matches", "W-D-L", "Win rate (95% CI)", "Avg nest HP margin"], lines))
 
     # Side check: the Commander should do about as well from either side.
     lines = []
@@ -100,19 +109,19 @@ def main():
     sections.append("## Wins by pile size (main run)\n\n" + table(
         ["Opponent", "Piles of 3", "Piles of 4", "Piles of 5", "Piles of 6"], lines))
 
-    # Ablations, compared with the full Commander on the same seeds (1001-1015).
+    # Ablations, compared with the full Commander on the same seeds (1001-1040).
     lines = []
     for opponent in ABLATION_OPPONENTS:
         for variant in VARIANTS:
             if variant == "Full":
-                group = [r for r in main_rows if r["opponent"] == opponent and int(r["seed"]) <= 1015]
+                group = [r for r in main_rows if r["opponent"] == opponent and int(r["seed"]) <= 1040]
             else:
                 group = [r for r in ablation_rows if r["opponent"] == opponent and r["variant"] == variant]
             s = stats(group)
             lines.append([opponent, variant, s["n"], f"{s['wins']}-{s['draws']}-{s['losses']}",
                           f"{pct(s['rate'])} ({pct(s['low'])}-{pct(s['high'])})", f"{s['margin']:+.1f}",
                           f"{s['switches']:.1f}"])
-    sections.append("## Ablations (seeds 1001-1015, both sides)\n\n" + table(
+    sections.append("## Ablations (seeds 1001-1040, both sides)\n\n" + table(
         ["Opponent", "Commander", "Matches", "W-D-L", "Win rate (95% CI)", "Avg nest HP margin", "Role switches"],
         lines))
 
@@ -123,6 +132,15 @@ def main():
     blue = len(sanity_rows) - red - draws
     sections.append("## Sanity: Commander vs. Commander\n\n" + table(
         ["Matches", "Red wins", "Blue wins", "Draws"], [[len(sanity_rows), red, blue, draws]]))
+
+    match_lines = [
+        [r["index"], r["run"], r["variant"], r["opponent"], r["seed"], r["map_type"], r["map_seed"],
+         r["strategist_side"], r["winner"]]
+        for r in rows
+    ]
+    sections.append("## Match details\n\n" + table(
+        ["Index", "Run", "Variant", "Opponent", "Match seed", "Map type", "Map seed", "Strategist side", "Winner"],
+        match_lines))
 
     report = "\n\n".join(sections) + "\n"
     print(report)
