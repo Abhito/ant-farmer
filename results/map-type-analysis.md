@@ -13,9 +13,9 @@ New path and siege telemetry supports a specific Caves hypothesis: Caves have mu
 
 The evaluation generated 40 distinct maps: ten each of Open, Caves, Highlands, and Contested. Results were balanced as follows:
 
-- **Main:** 80 simulation seeds per opponent; each map appears twice per opponent, once with each strategist side. That is 20 matches per map and 200 per map type.
+- **Main:** 80 simulation seeds per opponent; each map gets two of those seeds per opponent, each played with the strategist on both sides, so four matches per map and opponent. That is 20 matches per map and 200 per map type.
 - **Ablations:** 40 simulation seeds for Baseline, Rush, and Economy; Full, Learning off, and Autonomous use the same map, simulation seed, opponent, and strategist side for each comparison. Each ablation has 60 matches per map type.
-- **Sanity:** each map is played once with the Commander on each side, for 20 matches per type.
+- **Sanity:** each map is played once with the Commander on each side, for 20 rows per type. Both sides run the same controller with the same simulation seed, so a map's two rows are the same game seen from each side: 40 distinct games, ten per type.
 
 The CSV was checked: 1,360 rows, 800/480/80 by run, ten map seeds per type, exactly ten Red and ten Blue strategist matches per main map, and all 480 ablation rows have a matching Full result on the same key. Red-side and Blue-side main results are close: **65.8% (263/400)** as Red and **64.2% (257/400)** as Blue.
 
@@ -99,9 +99,38 @@ Autonomous units ignore the colony stance. Their effect is also modest: +2 wins 
 
 Learning changes the Commander’s stance weights within a match; the experiment does not test learning carried across matches. Autonomous changes the built unit behavior, not the map generator. Keeping those interpretations separate matters when drawing design conclusions.
 
+## How the Commander loses
+
+The sections above look mostly at the Commander’s own siege. The same telemetry, split into Commander wins and losses (main run), shows how its losses happen.
+
+**Losses come from the enemy’s Breakers.** 277 of the 280 losses end with the Commander’s nest destroyed; the other three are Turtle matches that reached the time limit. In losses, the opponent’s Breakers deal 55–59 of the nest’s 100 HP on average, against every opponent, and the opponent lands 71–88 nest hits. The Commander’s own Breakers deal only 3–10 nest damage in the matches it loses.
+
+| Opponent | Commander losses | Opponent Breaker nest damage | Opponent nest hits | Commander Breaker nest damage |
+|---|---:|---:|---:|---:|
+| Baseline | 65 | 59 | 72 | 3 |
+| Rush | 19 | 59 | 83 | 6 |
+| Economy | 94 | 58 | 84 | 6 |
+| Turtle | 68 | 55 | 71 | 3 |
+| Raider | 34 | 59 | 88 | 10 |
+
+**The Commander spends its losses in Defend.** Share of match time in each stance:
+
+| Result | Explore | Expand | Defend | Amass | Raid | Assault | Intercept |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Commander wins | 7.8% | 17.3% | 26.7% | 7.9% | 14.1% | 24.2% | 2.0% |
+| Commander losses | 9.8% | 13.5% | 45.3% | 5.7% | 14.3% | 7.5% | 3.9% |
+
+In losses, the Commander is in Defend for almost half the match and rarely reaches Assault, yet the nest still falls to Breakers. The direction of cause is not settled: a colony under pressure is expected to defend, so a high Defend share may be a symptom of losing rather than its cause. Either way, Defend as it stands does not stop a Breaker push once one arrives, and that is the main way the Commander loses. Intercept, which meets a push in the field, takes under 4% of the time in both cases.
+
+**Against Economy, the Commander is out-gathered.** The next-steps list below asks whether the Economy deficit is economic or tactical. The deliveries answer most of it. In the 94 matches Economy wins, it delivers 305 food to the Commander’s 180; in the 66 the Commander wins, the Commander delivers 294 to Economy’s 197. Economy averages 30.8 Workers and 20.3 Generalists per match. Against it the Commander builds 13.5 Workers and 9.2 Generalists, its fewest Generalists against any opponent (13.9–16.0 against the others). The losses then end the usual way, with Economy’s larger army and Breakers taking the nest. (Built counts include the starting ants and free comeback Generalists.)
+
+**The Commander builds many Bombers.** It averages 9.4 Bombers per match against Baseline, 6.7 against Rush, 7.4 against Economy and 7.9 against Turtle, but only 0.9 against Raider. Bombers come both from the emergency rule (a crowd of enemy ground ants at the nest) and from the regular build scores, which favor them against an enemy push or a massed army and mark them down when the enemy has Flyers; Raider’s Flyers explain the low count there. Whether 7–9 Bombers a match is money well spent is not measured here; a Bomber dies on its first bite, so the count also reflects how often enemy pushes reached the nest.
+
+**Single maps can’t be ranked from this data.** Win rates on individual maps run from 35% (Caves 9) to 80% (Caves 8, Contested 13, Contested 14, Highlands 16). That spread is about what chance alone gives with 20 matches per map: the standard deviation across the 40 maps is 10 points, against about 11 expected from chance. If every map had the same true win rate, the worst of 40 maps would still come out at 35% or lower about one time in five. Caves is the only type whose spread is slightly above chance (13 points, against 11), so there is at most a weak sign that some Caves layouts are harder than others. The map-type averages, over 200 matches each, are much steadier than any single map’s rate.
+
 ## Sanity results and remaining uncertainty
 
-Self-play produced 10 strategist wins out of 20 matches for each map type, as expected with the two sides crossed. This is a useful symmetry check, not evidence that the Commander is balanced against other strategies.
+The 10-of-20 strategist wins per map type in self-play is automatic, not a finding: each map's red-side and blue-side rows are the same game, so the strategist wins exactly one of them. The real symmetry check is which color wins the 40 distinct games. Red won 18 and Blue 22 (Open 3/10 for Red, Caves 4/10, Highlands 5/10, Contested 6/10), which is consistent with an even split at this sample size. This is a side-fairness check, not evidence that the Commander is balanced against other strategies.
 
 The design crosses sides on every map, uses ten layouts per type, and pairs ablations to Full. Results include map geometry, built-unit counts, average paid build time, stance durations, Breaker nest-hit counts/damage, and first Breaker hit time. Remaining limitations are that there are only ten layouts per preset, the geometry correlations are exploratory, and the logged telemetry is aggregate per match (it does not identify individual path choices or why each stance was selected).
 

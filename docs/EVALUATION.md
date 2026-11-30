@@ -2,33 +2,51 @@
 
 ## Current version: destroy the enemy nest
 
-A quick check of the current rules and AI: the learning Commander against each of the five scripted opponents. The full evaluation, over many generated maps, will replace this section. Until then, `results/results.csv` and `results/summary.md` are from the earlier version below.
+The full evaluation of the current rules and AI: 1,360 headless matches on 40 generated maps. The tables are in `results/summary.md`, every match is one row of `results/results.csv`, and [results/map-type-analysis.md](../results/map-type-analysis.md) goes through the results by map type.
 
 | | |
 |---|---|
-| **Maps** | The three generated test maps: Open 7, Caves 7 and Contested 7 |
+| **Maps** | 40 generated test maps: ten each of Open, Caves, Highlands and Contested |
 | **Rules** | 100 HP nests, food buys ants, 50 ants at most per side, 10 minutes at most (then more nest HP wins) |
-| **Seeds** | 1 to 3 on every map, each played twice, with the Commander as red and as blue: 18 matches per opponent |
+| **Seeds** | 1001-1080 in the main run. Each opponent plays every map four times: two seeds, with the Commander as red and as blue |
 | **Learning** | The Commander starts each match with fresh stance weights |
 
-| Opponent | Commander wins | Losses |
+| Run | What | Matches |
 |---|---|---|
-| Baseline | 12 | 6 |
-| Rush | 17 | 1 |
-| Economy | 9 | 9 |
-| Turtle | 12 | 6 |
-| Raider | 15 | 3 |
-| **All** | **65 (72%)** | **25** |
+| Main | Commander vs. the 5 scripted opponents | 800 |
+| Ablations | Commander with learning off, or building Autonomous ants, vs. Baseline, Rush and Economy (seeds 1001-1040), each paired with the main-run match on the same map, seed and side | 480 |
+| Sanity | Commander vs. Commander on every map, from both sides | 80 rows (40 distinct games) |
 
-- No match was drawn. The average match lasted 259 s, and 2 of the 90 reached the 10-minute limit.
-- The Commander delivered 297 food per match on average, its opponents 213.
-- Economy (12 Workers, then Generalists, Soldiers and Breakers) is the hardest opponent: an even split.
-- These seeds were used while tuning, and 18 matches per opponent is a small sample (a 95% interval of about ±20 points on each win rate), so the numbers are a rough guide.
-- **Learning across matches:** in 20 matches against Turtle, the Commander won 11 when it kept the weights it learned from one match to the next, and 13 when it started fresh each time. That's too few matches to show a difference either way. (Measured with the `LearningSeries` scene, just before the last small rule changes.)
+### Main results
+
+| Opponent | Commander wins | Win rate (95% CI) | Avg nest HP margin |
+|---|---|---|---|
+| Baseline | 95/160 | 59% (52%-67%) | +14.1 |
+| Rush | 141/160 | 88% (82%-92%) | +74.3 |
+| Economy | 66/160 | 41% (34%-49%) | -16.9 |
+| Turtle | 92/160 | 57% (50%-65%) | +11.4 |
+| Raider | 126/160 | 79% (72%-84%) | +58.3 |
+| **All** | **520/800** | **65%** | |
+
+| Map type | Commander wins | Win rate (95% CI) | Avg nest HP margin |
+|---|---|---|---|
+| Open | 127/200 | 64% (57%-70%) | +25.4 |
+| Caves | 119/200 | 60% (53%-66%) | +17.8 |
+| Highlands | 138/200 | 69% (62%-75%) | +36.4 |
+| Contested | 136/200 | 68% (61%-74%) | +33.3 |
+
+- No match was drawn. The average match lasted 240 s, and 11 of the 800 reached the 10-minute limit.
+- The Commander delivered 244 food per match on average, its opponents 194.
+- Economy (12 Workers, then Generalists, Soldiers and Breakers) is the hardest opponent, especially on Open (30%) and Caves (27.5%); on Contested the Commander wins 65%. Raider drops to 62.5% on Caves, against 80-87.5% on the other types.
+- Side doesn't matter much: 66% wins as red, 64% as blue.
+- **Ablations:** on the paired matches, the full Commander won 141 of 240, with learning off 134, and building Autonomous ants 141. The differences are small and within chance.
+- **Sanity:** in the 40 distinct Commander-vs-Commander games, red won 18 and blue 22, consistent with an even split.
+- The maps are only ten per type, and win rates vary between maps of the same type, so the map-type ordering is a rough guide.
+- **Learning across matches:** in 20 matches against Turtle, the Commander won 11 when it kept the weights it learned from one match to the next, and 13 when it started fresh each time. That's too few matches to show a difference either way. (Measured with the `LearningSeries` scene on the earlier three test maps, just before the last small rule changes.)
 
 ## Earlier version: first to 30 deliveries
 
-Everything below is from an earlier version of the game: 5 ants per side on one fixed map, first to 30 deliveries, and a rule-based Strategist instead of the Commander. It's kept for reference. These are the 1,000 headless matches behind `results/results.csv` and `results/summary.md`.
+Everything below is from an earlier version of the game: 5 ants per side on one fixed map, first to 30 deliveries, and a rule-based Strategist instead of the Commander. It's kept for reference. Its 1,000 headless matches are no longer in `results/`, which now holds the current evaluation above.
 
 ### Setup
 

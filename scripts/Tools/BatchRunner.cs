@@ -128,16 +128,15 @@ public partial class BatchRunner : Node
 
         // Count switches to a different role (not pile changes), after the opening decision.
         var lastRole = sim.Ants.ToDictionary(a => a.Id, a => a.Order.Role);
+        // Built counts include the starting ants and the free comeback Generalists.
         var built = new Dictionary<(Team Team, AntType Type), int>();
-        var queuedAt = new Dictionary<(Team Team, AntType Type), Queue<float>>();
+        // When each paid ant was queued, in queue order (the build queue is first in, first out).
+        var queuedAt = new Dictionary<Team, Queue<float>> { [me] = new(), [them] = new() };
         var buildSeconds = new Dictionary<Team, float> { [me] = 0f, [them] = 0f };
         var completedPaidBuilds = new Dictionary<Team, int> { [me] = 0, [them] = 0 };
         foreach (Team team in Enum.GetValues<Team>())
             foreach (AntType type in Enum.GetValues<AntType>())
-            {
                 built[(team, type)] = 0;
-                queuedAt[(team, type)] = new Queue<float>();
-            }
         foreach (Ant ant in sim.Ants)
             built[(ant.Team, ant.Type)]++;
 
@@ -153,14 +152,15 @@ public partial class BatchRunner : Node
         {
             built[(ant.Team, ant.Type)]++;
             lastRole[ant.Id] = ant.Order.Role;
-            Queue<float> times = queuedAt[(ant.Team, ant.Type)];
-            if (times.Count > 0)
+            // A paid ant leaves the build queue as it spawns; a free comeback Generalist doesn't.
+            Queue<float> times = queuedAt[ant.Team];
+            if (s.BuildQueue(ant.Team).Count < times.Count)
             {
                 buildSeconds[ant.Team] += s.ElapsedSeconds - times.Dequeue();
                 completedPaidBuilds[ant.Team]++;
             }
         };
-        sim.BuildQueued += (s, team, type, _) => queuedAt[(team, type)].Enqueue(s.ElapsedSeconds);
+        sim.BuildQueued += (s, team, _, _) => queuedAt[team].Enqueue(s.ElapsedSeconds);
         sim.StanceChanged += (s, team, stance, _) =>
         {
             if (team != me)

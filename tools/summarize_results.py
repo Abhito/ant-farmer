@@ -81,10 +81,10 @@ def main():
 
     lines = []
     for map_type in MAP_TYPES:
-        s = stats([r for r in rows if r["map_type"] == map_type])
+        s = stats([r for r in main_rows if r["map_type"] == map_type])
         lines.append([map_type, s["n"], f"{s['wins']}-{s['draws']}-{s['losses']}",
                       f"{pct(s['rate'])} ({pct(s['low'])}-{pct(s['high'])})", f"{s['margin']:+.1f}"])
-    sections.append("## Results by map type (all runs)\n\n" + table(
+    sections.append("## Results by map type (main run)\n\n" + table(
         ["Map type", "Matches", "W-D-L", "Win rate (95% CI)", "Avg nest HP margin"], lines))
 
     # Side check: the Commander should do about as well from either side.
@@ -125,13 +125,14 @@ def main():
         ["Opponent", "Commander", "Matches", "W-D-L", "Win rate (95% CI)", "Avg nest HP margin", "Role switches"],
         lines))
 
-    # Sanity: identical AIs should split about evenly.
-    red = sum((r["winner"] == "strategist") == (r["strategist_side"] == "red") and r["winner"] != "draw"
-              for r in sanity_rows)
-    draws = sum(r["winner"] == "draw" for r in sanity_rows)
-    blue = len(sanity_rows) - red - draws
+    # Sanity: identical AIs should split about evenly. Both sides run the same controller with the same seed,
+    # so the red-side and blue-side rows of a map are the same game; count each game once, from its red-side row.
+    games = [r for r in sanity_rows if r["strategist_side"] == "red"]
+    red = sum(r["winner"] == "strategist" for r in games)
+    draws = sum(r["winner"] == "draw" for r in games)
+    blue = len(games) - red - draws
     sections.append("## Sanity: Commander vs. Commander\n\n" + table(
-        ["Matches", "Red wins", "Blue wins", "Draws"], [[len(sanity_rows), red, blue, draws]]))
+        ["Games", "Red wins", "Blue wins", "Draws"], [[len(games), red, blue, draws]]))
 
     match_lines = [
         [r["index"], r["run"], r["variant"], r["opponent"], r["seed"], r["map_type"], r["map_seed"],

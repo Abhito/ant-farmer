@@ -12,14 +12,14 @@
 | Turtle | 160 | 92-0-68 | 57% (50%-65%) | +11.4 | 267 s | 5 | 254.0 |
 | Raider | 160 | 126-0-34 | 79% (72%-84%) | +58.3 | 224 s | 3 | 296.5 |
 
-## Results by map type (all runs)
+## Results by map type (main run)
 
 | Map type | Matches | W-D-L | Win rate (95% CI) | Avg nest HP margin |
 |---|---|---|---|---|
-| Open | 340 | 208-0-132 | 61% (56%-66%) | +21.0 |
-| Caves | 340 | 194-0-146 | 57% (52%-62%) | +14.2 |
-| Highlands | 340 | 218-0-122 | 64% (59%-69%) | +27.1 |
-| Contested | 340 | 215-0-125 | 63% (58%-68%) | +24.3 |
+| Open | 200 | 127-0-73 | 64% (57%-70%) | +25.4 |
+| Caves | 200 | 119-0-81 | 60% (53%-66%) | +17.8 |
+| Highlands | 200 | 138-0-62 | 69% (62%-75%) | +36.4 |
+| Contested | 200 | 136-0-64 | 68% (61%-74%) | +33.3 |
 
 ## Side check (main run)
 
@@ -54,9 +54,9 @@
 
 ## Sanity: Commander vs. Commander
 
-| Matches | Red wins | Blue wins | Draws |
+| Games | Red wins | Blue wins | Draws |
 |---|---|---|---|
-| 80 | 36 | 44 | 0 |
+| 40 | 18 | 22 | 0 |
 
 ## Match details
 
