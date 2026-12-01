@@ -118,7 +118,7 @@ On macOS the executable is inside the app: `Godot_mono.app/Contents/MacOS/Godot`
 
 `--quit-after 12000` stops after 12,000 frames, which is 200 seconds at 60 frames per second; `sim_speed=3` runs the game three times faster, so that covers a full 600 s match. Add other options after `--`, for example `-- sim_speed=3 seed=12 blue=Turtle`.
 
-## Run the evaluation (910 matches)
+## Run the evaluation (1,360 matches)
 
 Needs Python 3 and the .NET SDK. Close the Godot editor first (or run from a copy of the project folder), then from the repository folder:
 
@@ -128,10 +128,10 @@ python tools/run_evaluation.py --godot PATH/TO/Godot_v4.7.2-stable_mono_win64_co
 
 It builds the project, plays the matches in parallel headless processes (about 3 minutes with 14 processes), and writes:
 
-- `results/results.csv`: one row per match (map, winner, each side's nest HP left, food delivered and kills, length, end reason, ...)
-- `results/summary.md`: the tables (win rates with 95% confidence intervals, average nest HP margin, pile-size breakdown, ablations, side check)
+- `results/results.csv`: one row per match (map and its measured geometry, winner, each side's nest HP left, food delivered and kills, ants built by type, time in each Commander stance, Breaker nest hits, length, end reason, ...)
+- `results/summary.md`: the tables (win rates with 95% confidence intervals, average nest HP margin, results by map type, pile-size breakdown, ablations, side check)
 
-Every match plays on one of three generated test maps, **Open 7**, **Caves 7** and **Contested 7**, chosen by the match seed. What the results show: [docs/EVALUATION.md](docs/EVALUATION.md) (a quick check of the current version, and the full results of an earlier one). To redo the tables from an existing CSV: `python tools/summarize_results.py results/results.csv`. The CSV in the repository is from the earlier version, so run the evaluation first. The list of matches is in `scripts/Tools/BatchRunner.cs`.
+The matches play on 40 generated test maps, ten each of Open, Caves, Highlands and Contested, and every opponent meets every map from both sides. What the results show: [docs/EVALUATION.md](docs/EVALUATION.md), with the full analysis in [results/map-type-analysis.md](results/map-type-analysis.md). To redo the tables from an existing CSV: `python tools/summarize_results.py results/results.csv`. The list of matches is in `scripts/Tools/BatchRunner.cs`.
 
 ## Run a learning series
 
@@ -148,7 +148,7 @@ Godot_v4.7.2-stable_mono_win64_console.exe --headless --path . res://scenes/Lear
 | `carry=off` | Start every match with fresh weights, for comparison (default: learning carries over) |
 | `out=path.csv` | Output file (default `results/learning_series_<opponent>_<carry or fresh>.csv`) |
 
-The Commander alternates between red and blue, and the matches rotate through the three test maps. For example, over 20 matches against Turtle the Commander won 11 with learning carried over and 13 starting fresh each time: 20 matches is too few to show a difference either way, so use longer or repeated series to measure it.
+The Commander alternates between red and blue, and the matches rotate through the 40 test maps. For example, over 20 matches against Turtle the Commander won 11 with learning carried over and 13 starting fresh each time: 20 matches is too few to show a difference either way, so use longer or repeated series to measure it.
 
 ## Attribution
 

@@ -18,7 +18,7 @@ from pathlib import Path
 PROJECT = Path(__file__).resolve().parent.parent
 RAW_DIR = PROJECT / "results" / "raw"
 MERGED = PROJECT / "results" / "results.csv"
-EXPECTED_MATCHES = 910
+EXPECTED_MATCHES = 1360
 
 
 def main():

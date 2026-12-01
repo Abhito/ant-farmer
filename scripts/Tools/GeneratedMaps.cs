@@ -14,26 +14,40 @@ public static class GeneratedMaps
     // A map that fails the validity check is thrown away and the next seed is tried, up to this many times.
     public const int MaxAttempts = 20;
 
-    // The generated maps the AI is evaluated on: one open map, one with caves and chokepoints, and one with
-    // the food in the contested middle.
-    public static readonly (MapPreset Preset, int Seed)[] TestMaps =
+    public const int TestMapsPerPreset = 10;
+
+    private static readonly MapPreset[] TestPresets =
     {
-        (MapPreset.Open, 7),
-        (MapPreset.Caves, 7),
-        (MapPreset.Contested, 7),
+        MapPreset.Open, MapPreset.Caves, MapPreset.Highlands, MapPreset.Contested,
     };
 
-    // The test maps, generated, with their names (by the seed actually used if one had to be skipped).
-    public static (string Name, MapData Map)[] GenerateTestMaps() => TestMaps
-        .Select(m => GenerateNamed(m.Preset, m.Seed))
-        .ToArray();
+    // The test maps, generated with distinct accepted seeds for each preset.
+    public static (string Name, MapData Map, MapPreset Preset, int Seed, IReadOnlyDictionary<string, double> Metrics)[] GenerateTestMaps()
+    {
+        var maps = new List<(string Name, MapData Map, MapPreset Preset, int Seed, IReadOnlyDictionary<string, double> Metrics)>();
+        foreach (MapPreset preset in TestPresets)
+        {
+            int seed = 7;
+            for (int i = 0; i < TestMapsPerPreset; i++)
+            {
+                var map = GenerateNamed(preset, seed);
+                maps.Add(map);
+                seed = map.Seed + 1;
+            }
+        }
 
-    private static (string Name, MapData Map) GenerateNamed(MapPreset preset, int seed)
+        return maps.ToArray();
+    }
+
+    private static (string Name, MapData Map, MapPreset Preset, int Seed, IReadOnlyDictionary<string, double> Metrics) GenerateNamed(MapPreset preset, int seed)
     {
         (MapData map, int used) = Generate(preset, seed);
         if (map == null)
             throw new System.InvalidOperationException($"No valid {preset} map in {MaxAttempts} seeds from {seed}.");
-        return (Name(preset, used), map);
+
+        ValidityReport report = MapValidator.Check(MapGenerator.Generate(Params(preset), used));
+        var metrics = MapMetrics.Measure(report).ToDictionary(m => m.Name, m => m.Value);
+        return (Name(preset, used), map, preset, used, metrics);
     }
 
     public static GenParams Params(MapPreset preset) => preset switch
